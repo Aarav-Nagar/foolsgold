@@ -79,6 +79,87 @@ def test_effective_trials_limits():
     assert stats.effective_trials(5, None) == 5.0
 
 
+def smoothed(n, rho, seed, mu=0.0, vol=0.01):
+    rng = random.Random(seed)
+    out, x = [], 0.0
+    for _ in range(n):
+        x = rho * x + rng.gauss(0, vol)
+        out.append(mu + x)
+    return out
+
+
+def test_variance_inflation_matches_theory_for_a_known_process():
+    # For returns that carry over a share rho of the last one, the long-run
+    # variance is (1 + rho) / (1 - rho) times the ordinary variance.
+    # One estimate has a standard error near 0.1 here, so average a dozen.
+    runs = [stats.variance_inflation(smoothed(20000, 0.3, s), max_lag=40) for s in range(12)]
+    assert sum(runs) / 12 == pytest.approx(1.3 / 0.7, abs=0.1)
+    assert stats.variance_inflation(noise(20000, 1)) == pytest.approx(1.0, abs=0.05)
+
+
+def test_autocorrelation_correction_never_makes_a_strategy_look_better():
+    alternating = [0.01 if i % 2 else -0.009 for i in range(400)]
+    assert stats.autocorrelation(alternating, 1) < -0.9
+    assert stats.variance_inflation(alternating) == 1.0
+    assert stats.variance_inflation([0.001] * 50) == 1.0
+
+
+def _brute_force_pbo(series, blocks):
+    """The definition, written out slowly, to check the fast version against."""
+    from itertools import combinations
+    size = len(series[0]) // blocks
+    cut = [s[len(s) - size * blocks:] for s in series]
+
+    def sharpe(xs):
+        m = sum(xs) / len(xs)
+        sd = math.sqrt(sum((x - m) ** 2 for x in xs) / len(xs))
+        return m / sd
+    below = loss = n = 0
+    for pick in combinations(range(blocks), blocks // 2):
+        rest = [b for b in range(blocks) if b not in pick]
+        def score(s, bs):
+            return sharpe([x for b in bs for x in s[b * size:(b + 1) * size]])
+        chosen = [score(s, pick) for s in cut]
+        after = [score(s, rest) for s in cut]
+        best = chosen.index(max(chosen))
+        rank = sorted(after).index(after[best]) + 1
+        below += rank / (len(cut) + 1) <= 0.5
+        loss += after[best] < 0
+        n += 1
+    return below / n, loss / n, n
+
+
+def test_pbo_matches_its_definition():
+    series = [noise(123, s) for s in range(7)]
+    o = stats.probability_of_overfitting(series, blocks=6)
+    assert (o.pbo, o.loss, o.splits) == pytest.approx(_brute_force_pbo(series, 6))
+    assert o.splits == math.comb(6, 3) == len(o.points)
+
+
+def test_pbo_separates_luck_from_edge_and_from_a_family_of_good_ideas():
+    lucky = [noise(1260, s) for s in range(40)]
+    average = sum(stats.probability_of_overfitting([noise(1260, 100 * k + s) for s in range(20)]).pbo
+                  for k in range(12)) / 12
+    assert 0.35 < average < 0.65                       # picking among noise is a coin flip
+    assert stats.probability_of_overfitting(lucky + [noise(1260, 999, mu=0.002)]).pbo < 0.05
+    # Thirty versions of one strategy that works: the pick is arbitrary, so PBO
+    # is high, but it never loses. That is why PBO does not decide the verdict.
+    real = noise(1260, 5, mu=0.002)
+    family = [[a + b for a, b in zip(real, noise(1260, 200 + s, vol=0.004))] for s in range(30)]
+    o = stats.probability_of_overfitting(family)
+    assert o.pbo > 0.2 and o.loss == 0.0
+
+
+def test_pbo_needs_enough_comparable_history():
+    assert stats.probability_of_overfitting([]) is None
+    assert stats.probability_of_overfitting([noise(500, 1)]) is None
+    assert stats.probability_of_overfitting([noise(20, 1), noise(20, 2)]) is None
+    assert stats.probability_of_overfitting([noise(500, 1), noise(500, 2), noise(90, 3)]).n_trials == 2
+    assert stats.probability_of_overfitting([[0.0] * 200, [0.0] * 200]).loss == 0.0
+    with pytest.raises(ValueError):
+        stats.probability_of_overfitting([noise(500, 1), noise(500, 2)], blocks=5)
+
+
 # ---- ledger ---------------------------------------------------------------
 
 def test_chain_verifies_and_detects_edits(ledger):
@@ -196,6 +277,26 @@ def test_renderers(ledger):
     assert render_badge(r).startswith("<svg") and "192 trials" in render_badge(r)
     json.dumps(r.to_dict())
     assert "No trials" in str(build("missing", ledger))
+
+
+def test_smoothed_returns_need_more_evidence(ledger):
+    fg.record(smoothed(1500, 0.5, 3, mu=0.0012), study="smooth", ledger=ledger)
+    r = build("smooth", ledger)
+    assert r.variance_inflation > 1.8
+    assert r.independent_observations == pytest.approx(r.observations / r.variance_inflation)
+    (entry,) = ledger.entries("smooth")
+    before = stats.probabilistic_sharpe(entry["sharpe"], entry["n"], entry["skew"], entry["kurt"])
+    assert r.psr < before
+    assert "returns repeat day to day" in str(r)
+
+
+def test_report_shows_overfitting_only_when_it_can_be_measured(ledger):
+    fg.record(noise(500, 1), study="one", ledger=ledger)
+    assert build("one", ledger).pbo is None and "Overfitting" not in str(build("one", ledger))
+    fg.record(noise(500, 2), study="one", ledger=ledger)
+    r = build("one", ledger)
+    assert 0.0 <= r.pbo <= 1.0 and "Overfitting (PBO)" in str(r)
+    assert "Probability of overfitting" in render_markdown(r)
 
 
 # ---- command line ---------------------------------------------------------

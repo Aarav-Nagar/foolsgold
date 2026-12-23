@@ -33,6 +33,12 @@ class StudyReport:
     haircut_sharpe: float         # annualized, Bonferroni
     years_needed: float           # track record needed at this Sharpe; inf if below threshold
     ledger_head: str
+    variance_inflation: float = 1.0        # >1 when returns repeat themselves from day to day
+    independent_observations: float = 0.0  # observations / variance_inflation
+    pbo: Optional[float] = None            # share of re-splits where the winner then ranks in the bottom half
+    pbo_loss: Optional[float] = None       # share of re-splits where the winner then loses money
+    pbo_splits: int = 0
+    pbo_trials: int = 0                    # trials of equal length that could be compared
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -74,9 +80,15 @@ def build(study: str, ledger: Optional[Ledger] = None) -> StudyReport:
     var = _variance([e["sharpe"] * math.sqrt(e["ppy"]) for e in trials]) / ppy
     sr, n, skew, kurt = best["sharpe"], best["n"], best["skew"], best["kurt"]
     luck = stats.expected_max_sharpe(n_eff, var)
-    dsr = stats.probabilistic_sharpe(sr, n, skew, kurt, benchmark=luck)
-    psr = stats.probabilistic_sharpe(sr, n, skew, kurt, benchmark=0.0)
-    needed = stats.min_track_record(sr, skew, kurt, benchmark=luck, confidence=CONFIDENCE)
+    # Days that repeat each other are not separate evidence, so the tests see
+    # fewer of them. Computed from the stored returns, so old ledgers get it too.
+    best_returns = ledger.load_returns(best)
+    inflation = stats.variance_inflation(best_returns) if best_returns else 1.0
+    n_ind = max(2.0, n / inflation)
+    dsr = stats.probabilistic_sharpe(sr, n_ind, skew, kurt, benchmark=luck)
+    psr = stats.probabilistic_sharpe(sr, n_ind, skew, kurt, benchmark=0.0)
+    needed = stats.min_track_record(sr, skew, kurt, benchmark=luck, confidence=CONFIDENCE) * inflation
+    over = stats.probability_of_overfitting(series)
 
     if dsr >= CONFIDENCE:
         verdict = PASS
@@ -91,8 +103,11 @@ def build(study: str, ledger: Optional[Ledger] = None) -> StudyReport:
         code_versions=len({e.get("code") for e in trials if e.get("code")}),
         best_seq=best["seq"], best_name=best.get("name"), best_params=best.get("params") or {},
         observations=n, years=n / ppy, sharpe=sr * root, luck_threshold=luck * root,
-        psr=psr, dsr=dsr, haircut_sharpe=stats.haircut_sharpe(sr, n, n_eff) * root,
+        psr=psr, dsr=dsr, haircut_sharpe=stats.haircut_sharpe(sr, n_ind, n_eff) * root,
         years_needed=needed / ppy, ledger_head=head,
+        variance_inflation=inflation, independent_observations=n_ind,
+        pbo=over and over.pbo, pbo_loss=over and over.loss,
+        pbo_splits=over.splits if over else 0, pbo_trials=over.n_trials if over else 0,
     )
 
 
@@ -126,11 +141,14 @@ def render_text(r: StudyReport) -> str:
     label = ("#%d %s" % (r.best_seq, r.best_name or _params(r.best_params))).rstrip()
     needed = ("never: it is under the luck threshold" if math.isinf(r.years_needed)
               else "%.1f yrs at this Sharpe to reach 95%%" % r.years_needed)
+    observed = "%d observations" % r.observations
+    if r.variance_inflation >= 1.05:
+        observed += ", worth %d: returns repeat day to day" % r.independent_observations
     rows = [
         ("Trials recorded", "%d" % r.n_trials,
          "%.1f independent%s" % (r.n_effective, corr)),
         ("Best trial", label, ""),
-        ("Track record", "%.1f yrs" % r.years, "%d observations" % r.observations),
+        ("Track record", "%.1f yrs" % r.years, observed),
         None,
         ("Sharpe you would report", "%.2f" % r.sharpe, "annualized"),
         ("Luck threshold", "%.2f" % r.luck_threshold,
@@ -140,6 +158,12 @@ def render_text(r: StudyReport) -> str:
         ("Haircut Sharpe", "%.2f" % r.haircut_sharpe, "Bonferroni-adjusted"),
         ("Track record needed", "", needed),
     ]
+    if r.pbo is not None:
+        rows += [
+            None,
+            ("Overfitting (PBO)", _pct(r.pbo), "of %d re-splits drop the winner to the bottom half" % r.pbo_splits),
+            ("Winner then loses money", _pct(r.pbo_loss), "of those re-splits"),
+        ]
     out = ['foolsgold | study "%s"' % r.study, rule]
     for row in rows:
         if row is None:
@@ -174,10 +198,12 @@ def render_markdown(r: StudyReport) -> str:
         "| Luck threshold | {luck:.2f} |\n"
         "| Deflated Sharpe Ratio | {dsr} |\n"
         "| Haircut Sharpe | {hc:.2f} |\n"
+        "{pbo}"
         "| Verdict | **{verdict}** |\n"
         "| Ledger head | `{head}` |\n"
     ).format(study=r.study, n=r.n_trials, eff=r.n_effective, sr=r.sharpe, luck=r.luck_threshold,
-             dsr=_pct(r.dsr), hc=r.haircut_sharpe, verdict=r.verdict, head=r.ledger_head[:16])
+             dsr=_pct(r.dsr), hc=r.haircut_sharpe, verdict=r.verdict, head=r.ledger_head[:16],
+             pbo="" if r.pbo is None else "| Probability of overfitting | %s |\n" % _pct(r.pbo))
 
 
 _COLORS = {PASS: "#2ea44f", UNPROVEN: "#bf8700", FOOLS_GOLD: "#cf222e", EMPTY: "#6e7781"}
