@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fool's Gold: is your trading strategy real, or just lucky?</title>
+<meta name="description" content="Try 192 trading strategies on random numbers, watch one look brilliant, then test it. A free tool that counts every backtest and tells you if the best one beats luck.">
+<meta name="theme-color" content="#d8e0e3">
+<meta property="og:title" content="Fool's Gold">
+<meta property="og:description" content="Every strategy here is worthless. Watch one look brilliant, then rub it on the tile.">
+<meta property="og:url" content="https://aarav-nagar.github.io/foolsgold/">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="https://aarav-nagar.github.io/foolsgold/social.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#panel">Skip to the experiment</a>
+<header class="top">
+  <a class="brand" href="./" translate="no"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#c3b06b" d="M5 12h16v16H5z"/><path fill="#e2d59b" d="m5 12 6-7h16l-6 7z"/><path fill="#7d6d3c" d="m21 12 6-7v16l-6 7z"/></svg>foolsgold</a>
+  <nav aria-label="Page"><a href="#check">Check your own</a><a href="#install">Use it in Python</a><a href="https://github.com/Aarav-Nagar/foolsgold">Code</a></nav>
+</header>
+<main>
+<section class="bench" id="bench" aria-label="Experiment">
+  <div class="panel" id="panel" tabindex="-1">
+    <h1 id="headline">Every strategy here is worthless. Watch one look brilliant.</h1>
+    <div id="words"><p>This market is random numbers, so nothing can predict it. Each cube is one trading strategy, tried on ten years of it. The further right it lands, the better it looked.</p></div>
+    <div class="actions" id="actions"><p class="note" id="loading">Loading the strategies…</p></div>
+    <div id="extra"></div>
+    <p class="note" id="origin"></p>
+  </div>
+  <figure class="plate" id="plate">
+    <canvas id="tile" role="img" aria-label="A porcelain tile, waiting for the strategies."></canvas>
+    <div id="slider" class="grip" role="slider" tabindex="-1" aria-label="Rub the cube across the tile" aria-valuemin="0" aria-valuemax="15" aria-valuenow="0" hidden></div>
+    <figcaption id="scale">Sharpe ratio: how much a strategy earned, compared with how bumpy the ride was.</figcaption>
+  </figure>
+  <p id="announce" class="hidden" role="status"></p>
+</section>
+
+<section class="wide evidence" aria-labelledby="often">
+  <h2 id="often">That was not a rare fluke</h2>
+  <p>We ran the same search on 60 random markets. In 46 of them the winner looked at least 95% certain to be real. On fresh days the winners scored 0.01 on average, down from 0.66 when they were picked.</p>
+  <table>
+    <caption>300 more searches, five years of random numbers each</caption>
+    <thead><tr><th scope="col">Way of judging the winner</th><th scope="col">Fooled</th></tr></thead>
+    <tbody><tr><th scope="row">Judge it alone, as if nothing else was tried</th><td>232 of 300</td></tr><tr><th scope="row">Count every try, as foolsgold does</th><td>0 of 300</td></tr></tbody>
+  </table>
+</section>
+
+<section class="wide check" id="check" aria-labelledby="check-title">
+  <div>
+    <h2 id="check-title">Check your own strategies</h2>
+    <p>Use a CSV file with one row for each day and one column for every strategy you tried. Include the bad ones. The count is the whole point.</p>
+    <fieldset><legend>The numbers are</legend>
+      <label><input type="radio" name="kind" value="returns" checked> Daily returns, such as 0.012 or 1.2%</label>
+      <label><input type="radio" name="kind" value="equity"> Prices or account values</label>
+    </fieldset>
+    <label class="per">Each row is one
+      <select id="per"><option value="252">trading day</option><option value="365">calendar day</option><option value="52">week</option><option value="12">month</option></select></label>
+    <div class="drop" id="drop">
+      <label class="button" for="file">Choose a CSV file</label><input type="file" id="file" accept=".csv,text/csv,text/plain">
+      <button type="button" class="quiet" id="sample">Use the sample</button>
+      <a href="data/sample.csv" download>Download the sample</a>
+      <p class="note">Your file stays in this browser. The first check takes a few seconds while Python loads.</p>
+    </div>
+  </div>
+  <div class="result" id="result" aria-live="polite"><p class="empty">The verdict on your strategies will appear here.</p></div>
+</section>
+
+<section class="wide install" id="install" aria-labelledby="install-title">
+  <div>
+    <h2 id="install-title">Use it in Python</h2>
+    <p>If you use <a href="https://kernc.github.io/backtesting.py/">backtesting.py</a>, change nothing in your script. Start it with <code>foolsgold run</code> and every try is counted, even the ones you would forget.</p>
+    <p>This is a real run. The script tried 89 moving-average rules on Google’s share price from 2004 to 2013, then ran the best one again and reported only that: up 595%.</p>
+    <p>For anything else, one line above your function logs each call.</p>
+  </div>
+  <div class="code">
+    <pre tabindex="0"><code>pip install git+https://github.com/Aarav-Nagar/foolsgold</code></pre>
+    <pre tabindex="0"><code><b>foolsgold run google_sma.py</b>
+
+Best of the search: SmaCross(fast=10,slow=35)
+Return 595%, Sharpe ratio 0.68
+
+foolsgold logged 90 backtests from this run.
+
+  Naive confidence (PSR)  99.7%  ignores the search
+  Deflated Sharpe (DSR)   86.3%  counts the search
+
+  Verdict: UNPROVEN - beats the luck threshold,
+  but not at 95% confidence.</code></pre>
+    <pre tabindex="0"><code>@fg.trial(study="momentum")
+def backtest(lookback, hold):
+    ...
+    return daily_returns</code></pre>
+  </div>
+</section>
+
+<section class="wide method" aria-labelledby="how">
+  <h2 id="how">How it decides</h2>
+  <ol>
+    <li><strong>Count the tries.</strong> Every backtest is logged. Strategies that move together count as less than one each.</li>
+    <li><strong>Draw the luck line.</strong> That is the best score to expect from that many tries if none of them work.</li>
+    <li><strong>Test the winner against it.</strong> To pass, it has to be 95% certain to beat luck, after allowing for its length and its worst days.</li>
+  </ol>
+  <h3>What it can't do</h3>
+  <ul>
+    <li>It misses some real ones. We hid a strategy that truly works in 300 five-year searches, and 172 passed.</li>
+    <li>It only counts tries it is told about. If you leave some out, the luck line is too low.</li>
+    <li>It tests for luck, not for bugs. A backtest that peeks at the future can still pass.</li>
+    <li>A pass means the past result is hard to explain by luck. It does not promise future returns, and this is not trading advice.</li>
+  </ul>
+  <p>The formulas and their sources are in the <a href="https://github.com/Aarav-Nagar/foolsgold/blob/main/docs/how-it-works.md">method notes</a>.</p>
+</section>
+</main>
+<footer class="wide">Made by Aarav Nagar. Claude Code wrote the software at Aarav's request. The typeface is Mona Sans, under the SIL Open Font License.</footer>
+<script>
+// A server hiccup on one file must not leave a dead page: try again, then say so.
+(async () => {
+  for (let i = 0; i < 4; i++) {
+    try { return await import('./app.js' + (i ? '?again=' + i : '')); }
+    catch (e) { console.warn(e); await new Promise(r => setTimeout(r, 500 * 2 ** i)); }
+  }
+  const box = document.getElementById('actions');
+  box.innerHTML = '<p>The experiment did not load. Check your connection, then try again.</p><button type="button">Load it again</button>';
+  box.querySelector('button').onclick = () => location.reload();
+})();
+</script>
+<noscript><style>#loading{display:none}</style><p class="wide">The experiment needs JavaScript. The Python package works without this page.</p></noscript>
+</body>
+</html>
