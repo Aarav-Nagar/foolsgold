@@ -94,7 +94,7 @@ function text(c, words, x, y, { size = 15, weight = 650, color = INK, align = 'l
 
 export function axis(c, l) {
   c.strokeStyle = '#8fa1a6'; c.lineWidth = 1; c.beginPath(); c.moveTo(l.left, l.base + 0.5); c.lineTo(l.right, l.base + 0.5); c.stroke();
-  const step = (l.hi - l.lo) / (l.narrow ? 4 : 6) > 0.45 ? 1 : 0.5;
+  const rough = (l.hi - l.lo) / (l.narrow ? 4 : 6), tens = 10 ** Math.floor(Math.log10(Math.max(rough, 0.45))), step = rough <= 0.45 ? 0.5 : [1, 2, 5, 10].map(k => k * tens).find(k => k >= rough) || 1;
   for (let v = Math.ceil(l.lo / step) * step; v <= l.hi + 1e-9; v += step) { const x = l.x(v); c.beginPath(); c.moveTo(x, l.base); c.lineTo(x, l.base + 5); c.stroke(); text(c, v === 0 ? '0' : v.toFixed(1).replace('-', '−'), x, l.base + 21, { size: 13, weight: 450, color: SOFT, align: 'center', halo: false }); }
 }
 
@@ -143,7 +143,7 @@ export class Heap {
     for (const f of this.falling) { const t = (now - f.at) / f.rest; if (t < 0) continue; const p = l.spots[f.i], e = t * t; drawCube(c, p.x, -l.size + (p.y + l.size) * e, l.size, p.kind, dpr, p.turn + (1 - t) * 0.5 * (f.i % 2 ? 1 : -1)); }
     const visible = this.shown - this.falling.filter(f => now < f.at + f.rest).length, target = visible ? this.luck[visible - 1] : 0;
     this.lineAt += (target - this.lineAt) * (calm() ? 1 : 0.16); const moving = Math.abs(target - this.lineAt) > 0.002; if (!moving) this.lineAt = target;
-    if (visible > 2) luckLine(c, l, this.lineAt);
+    if (visible === this.sharpes.length) luckLine(c, l, this.lineAt);     // shown last, or it gives the answer away
     if (visible > 1) { const b = this.bestAt(visible); const all = visible === this.sharpes.length && !this.falling.length; if (all && this.hold) this.lift = calm() ? 1 : Math.min(1, this.lift + (1.02 - this.lift) * 0.14); this.held = bestLabel(c, l, l.spots[b], (all ? 'The best: ' : 'Best so far: ') + this.sharpes[b].toFixed(2), this.lift, dpr); if (all && this.hold && this.lift < 0.995) return true; }
     return this.falling.length > 0 || moving;
   }

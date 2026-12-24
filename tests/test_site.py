@@ -49,6 +49,19 @@ def test_saved_markets_are_honest():
             assert (m["report"]["verdict"] == "PASS") is planted
 
 
+def test_quoted_evidence_matches_the_evidence_file():
+    five, fresh = (json.loads((DOCS / "data/evidence.json").read_text(encoding="utf-8"))[k] for k in ("five_years", "fresh_years"))
+    alone = "%d of %d" % (five["fooled_judging_it_alone"], five["searches"])
+    counted = "%d of %d" % (five["fooled_counting_every_try"], five["searches"])
+    page = (DOCS / "index.html").read_text(encoding="utf-8")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert alone in page and alone in readme and counted in page and counted in readme
+    assert "%d passed" % five["real_one_hidden_and_passed"] in page
+    assert "%d of %d passed" % (five["real_one_hidden_and_passed"], five["searches"]) in readme
+    assert "on %d random markets. In %d of them" % (fresh["searches"], fresh["looked_real"]) in page
+    assert "scored %.2f on average, down from %.2f" % (fresh["sharpe_on_fresh_years"], fresh["sharpe_when_picked"]) in page
+
+
 def test_sample_file_can_be_checked():
     result = site_search.check_csv((DOCS / "data/sample.csv").read_text(encoding="utf-8"))
     assert len(result["names"]) == 24 and "day" not in result["names"]

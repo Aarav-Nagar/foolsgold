@@ -1,0 +1,15 @@
+{
+ "version": "0.2.0",
+ "five_years": {
+  "searches": 300,
+  "fooled_judging_it_alone": 226,
+  "fooled_counting_every_try": 0,
+  "real_one_hidden_and_passed": 171
+ },
+ "fresh_years": {
+  "searches": 60,
+  "looked_real": 45,
+  "sharpe_when_picked": 0.66,
+  "sharpe_on_fresh_years": 0.01
+ }
+}

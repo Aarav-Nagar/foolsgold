@@ -40,11 +40,11 @@
 
 <section class="wide evidence" aria-labelledby="often">
   <h2 id="often">That was not a rare fluke</h2>
-  <p>We ran the same search on 60 random markets. In 46 of them the winner looked at least 95% certain to be real. On fresh days the winners scored 0.01 on average, down from 0.66 when they were picked.</p>
+  <p>We ran the same search on 60 random markets. In 45 of them the winner passed the usual test at 95%. On fresh days the winners scored 0.01 on average, down from 0.66 when they were picked.</p>
   <table>
     <caption>300 more searches, five years of random numbers each</caption>
     <thead><tr><th scope="col">Way of judging the winner</th><th scope="col">Fooled</th></tr></thead>
-    <tbody><tr><th scope="row">Judge it alone, as if nothing else was tried</th><td>232 of 300</td></tr><tr><th scope="row">Count every try, as foolsgold does</th><td>0 of 300</td></tr></tbody>
+    <tbody><tr><th scope="row">Judge it alone, as if nothing else was tried</th><td>226 of 300</td></tr><tr><th scope="row">Count every try, as foolsgold does</th><td>0 of 300</td></tr></tbody>
   </table>
 </section>
 
@@ -96,6 +96,20 @@ def backtest(lookback, hold):
   </div>
 </section>
 
+<section class="wide news" id="new" aria-labelledby="new-title">
+  <h2 id="new-title">What changed in December 2026</h2>
+  <table>
+    <thead><tr><th scope="col">Before, version 0.1.0</th><th scope="col">Now, version 0.2.0</th></tr></thead>
+    <tbody>
+      <tr><td>A command line and nothing to look at</td><td>This page, which runs the same Python code</td></tr>
+      <tr><td>You logged each try by hand</td><td><code>foolsgold run</code> counts them for you</td></tr>
+      <tr><td>Your own results needed code</td><td>Drop in a CSV file, here or with <code>foolsgold check</code></td></tr>
+      <tr><td>Stale prices made a strategy look better tested</td><td>Repeated returns count for less</td></tr>
+    </tbody>
+  </table>
+  <p>Read the <a href="https://github.com/Aarav-Nagar/foolsgold/blob/main/CHANGELOG.md">patch notes</a> or see <a href="https://github.com/Aarav-Nagar/foolsgold/compare/4700e99...main">every change</a>.</p>
+</section>
+
 <section class="wide method" aria-labelledby="how">
   <h2 id="how">How it decides</h2>
   <ol>
@@ -105,7 +119,7 @@ def backtest(lookback, hold):
   </ol>
   <h3>What it can't do</h3>
   <ul>
-    <li>It misses some real ones. We hid a strategy that truly works in 300 five-year searches, and 172 passed.</li>
+    <li>It misses some real ones. We hid a strategy that truly works in 300 five-year searches, and 171 passed.</li>
     <li>It only counts tries it is told about. If you leave some out, the luck line is too low.</li>
     <li>It tests for luck, not for bugs. A backtest that peeks at the future can still pass.</li>
     <li>A pass means the past result is hard to explain by luck. It does not promise future returns, and this is not trading advice.</li>

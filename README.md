@@ -30,11 +30,14 @@ foolsgold | study "noise-search"
   Haircut Sharpe            0.00     Bonferroni-adjusted
   Track record needed       never: it is under the luck threshold
 
+  Overfitting (PBO)         43.3%    of 252 re-splits drop the winner to the bottom half
+  Winner then loses money   43.3%    of those re-splits
+
   Verdict: FOOL'S GOLD - no better than the best of that many zero-edge tries.
 ```
 
-That market was random numbers. The winning strategy still looks 98.4%
-certain to be real, until you count the 191 others that were tried first.
+That market was random numbers. The winning strategy still passes the usual test
+at 98.4%, until you count the 191 others that were tried with it.
 
 ## The problem
 
@@ -95,7 +98,7 @@ foolsgold check strategies.csv
 ```
 
 The file needs one row per day and one column per strategy. A date column is
-skipped. Add `--equity` if the columns are account values instead of returns.
+used to put the days in order, then left out. Add `--equity` if the columns are account values instead of returns.
 
 ### With anything else
 
@@ -175,17 +178,19 @@ edited trial is detectable afterwards.
 
 ## Does it work?
 
-`examples/calibration.py` repeats the 192-strategy search on 300 different
+`tools/evidence.py` repeats the 192-strategy search on 300 different
 pure-noise markets (5 years each), where every "discovery" is false:
 
 | | Searches fooled |
 |---|---|
-| Judging the winner as if it were the only try (PSR >= 95%) | 232 of 300 (77%) |
+| Judging the winner as if it were the only try (PSR >= 95%) | 226 of 300 (75%) |
 | foolsgold verdict `PASS` | 0 of 300 |
 
 Zero is stricter than the 5% a perfectly calibrated test would allow: the
 independent-trial estimate over-counts on purpose, so a real edge needs a
 little more evidence to pass. Run it yourself; it takes a few minutes.
+Every figure quoted here and on the web page comes from
+[docs/data/evidence.json](docs/data/evidence.json), and a test compares them.
 
 ## What it does not do
 
@@ -203,7 +208,7 @@ little more evidence to pass. Run it yourself; it takes a few minutes.
   observations is cut to allow for that, but the Sharpe ratio itself is not
   changed.
 - **It misses some real strategies.** With a true Sharpe ratio of 2 hidden among
-  192 useless ones and five years of data, 172 of 300 passed.
+  192 useless ones and five years of data, 171 of 300 passed.
 - **The independent-trial estimate is conservative** and only compares trials
   with the same number of observations.
 - Nothing here is investment advice.
@@ -219,6 +224,11 @@ little more evidence to pass. Run it yourself; it takes a few minutes.
 
 Issues and pull requests are welcome, especially adapters for backtest
 libraries you use.
+
+## How it was made
+
+Aarav Nagar chose the problem and directed the work. Claude Code wrote the software.
+The changes in each version are in the [patch notes](CHANGELOG.md).
 
 ## License
 

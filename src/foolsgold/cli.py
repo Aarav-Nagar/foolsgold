@@ -11,7 +11,7 @@ from typing import List, Optional
 from . import __version__, demo as demo_mod, reporting as report_mod
 from .api import record
 from .ledger import Ledger
-from .table import BadFile, check_table
+from .table import BadFile, check_table, decode
 from .autolog import run_script
 
 
@@ -72,8 +72,8 @@ def cmd_run(args) -> int:
 
 def cmd_check(args) -> int:
     try:
-        with open(args.file, "r", encoding="utf-8-sig", errors="replace") as fh:
-            text = fh.read()
+        with open(args.file, "rb") as fh:
+            text = decode(fh.read())
         report, _ = check_table(text, "equity" if args.equity else "returns", args.per_year, os.path.basename(args.file))
     except (OSError, BadFile) as e:
         print("Cannot check %s: %s" % (args.file, e.strerror if isinstance(e, OSError) else e), file=sys.stderr)

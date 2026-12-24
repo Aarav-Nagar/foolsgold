@@ -34,7 +34,7 @@ const run = (name, ...args) => new Promise((resolve, reject) => { const id = nex
 
 // ---- The experiment: dig, rub, verdict. ----
 const heap = new Heap($('tile')), streak = new Streak($('tile'));
-const HEAP = [-1.15, 1.35], WITH_GOLD = [-1.15, 2.7], FIRST = 40;
+const HEAP = [-1.15, 1.35], WITH_GOLD = [-1.15, 2.7], FIRST = 40, OPENING = 2;
 let noise, planted, result, live = false, stage = 'start', ticking = false, last = 0;
 
 function tick(now) {
@@ -85,7 +85,7 @@ function describe([fast, slow, side]) {
 function found() {
   stage = 'found'; const r = result.report, n = r.n_trials, t = result.tries[result.best];
   words(`The best one made ${percent(result.gain)} in ten years.`, [
-    (t[0] ? describe(t) + ' ' : '') + `Judged on its own, it is <b>${sure(r.psr)}</b> certain to be real.`,
+    (t[0] ? describe(t) + ' ' : '') + `On its own, it scores <b>${sure(r.psr)}</b> on the usual test. Most people stop at 95%.`,
     result.planted ? `But ${n} were tried. The red line is the best score to expect from that many if none of them work.` : `But you tried ${n}. The red line is the best score to expect from that many if none of them work.`]);
   buttons(['Rub it on the tile', rub]); say(`All ${n} tried. The best scored ${r.sharpe.toFixed(2)}. The most to expect from luck is ${r.luck_threshold.toFixed(2)}.`);
 }
@@ -93,7 +93,7 @@ function found() {
 function rub() {
   auto = false;
   words('Real gold leaves a gold streak. Fool’s gold leaves a dark one.', ['Drag the cube across the tile. It draws what $1 in this strategy became.', 'The first ten years are the ones it was picked on. After the line come five fresh years it has never seen.']);
-  buttons(['Test it for me', () => { auto = true; streak.want = streak.p || 0; $('actions').firstChild.disabled = true; wake(); }]);
+  buttons(['Rub it for me', () => { auto = true; streak.want = streak.p || 0; $('actions').firstChild.disabled = true; wake(); }]);
   $('scale').textContent = 'The line is how $1 grew. The dots mark $1, where it breaks even.';
   $('tile').setAttribute('aria-label', 'A porcelain tile with the winning cube on it. Rubbing the cube to the right draws how its money grew.');
   streak.set(result, result.planted && result.best === result.sharpes.length - 1, heap.l.spots[result.best].kind);
@@ -119,10 +119,10 @@ const TITLES = { PASS: 'Real gold.', "FOOL'S GOLD": 'Fool’s gold.', UNPROVEN: 
 function verdict() {
   stage = 'verdict'; auto = false; grabbed = null; const r = result.report, gain = result.after.gain, s = $('slider'); s.hidden = true; s.tabIndex = -1;
   const fresh = Math.abs(gain) < 0.005 ? 'On five fresh years it made nothing.' : gain < 0 ? `On five fresh years it lost ${percent(gain)}.` : `On five fresh years it made ${percent(gain)}` + (result.planted ? '.' : '. Luck can strike twice, but the market is still random numbers.');
-  const [mark, line] = pair(r.sharpe, r.luck_threshold), why = { PASS: `It scored ${r.sharpe.toFixed(2)}. Luck alone should reach about ${r.luck_threshold.toFixed(2)}, so this one is <b>${sure(r.dsr)}</b> certain to beat luck.`,
-    "FOOL'S GOLD": `It scored ${mark}, but the best of that many useless strategies should reach about ${line} by luck. Counting all ${r.n_trials} tries, the ${sure(r.psr)} falls to <b>${percent(r.dsr, 1)}</b>.`,
+  const [mark, line] = pair(r.sharpe, r.luck_threshold), why = { PASS: `It scored ${r.sharpe.toFixed(2)}. Luck alone should reach about ${r.luck_threshold.toFixed(2)}. Counting every try, it still scores <b>${sure(r.dsr)}</b> on the test. Passing takes 95%.`,
+    "FOOL'S GOLD": `It scored ${mark}, but the best of that many useless strategies should reach about ${line} by luck. Counting all ${r.n_trials} tries, the ${sure(r.psr)} falls to <b>${percent(r.dsr, 1)}</b>. Passing takes 95%.`,
     UNPROVEN: `It scored ${mark}, past the ${line} that luck should reach. Counting all ${r.n_trials} tries, the ${sure(r.psr)} falls to <b>${percent(r.dsr, 1)}</b>. Passing takes 95%.` }[r.verdict];
-  words(TITLES[r.verdict], [fresh, why, 'The verdict uses only the first ten years. The fresh years are here to show whether it was right.'], 'verdict' + (r.verdict === 'PASS' ? ' gold' : ''));
+  words(TITLES[r.verdict], [fresh, why, 'The verdict used only the first ten years. The streak is the answer: we built this market, so we know what is real.'], 'verdict' + (r.verdict === 'PASS' ? ' gold' : ''));
   if (result.planted) buttons(['New random market', another], ['Check your own', () => { location.hash = '#check'; }, true]); else buttons(['Now hide a real one in the pile', hide], ['New random market', another, true]);
   $('extra').replaceChildren(el('details', {}, el('summary', { textContent: 'Full report from foolsgold' }), el('pre', { className: 'report', tabIndex: 0, textContent: result.text })));
   $('panel').focus({ preventScroll: true }); say(`${TITLES[r.verdict]} ${fresh}`);
@@ -149,7 +149,7 @@ function retry(problem, again) { $('actions').replaceChildren(el('p', { textCont
 async function load() {
   try { noise = (await (await read('data/noise.json')).json()).markets; } catch { return retry('The strategies did not load.', load); }
   await Promise.race([document.fonts.load('650 15px "Mona Sans"'), new Promise(r => setTimeout(r, 1200))]);
-  const asked = noise.findIndex(m => String(m.seed) === new URLSearchParams(location.search).get('market')); turn = Math.max(0, asked); start(noise[turn]);
+  const asked = noise.findIndex(m => String(m.seed) === new URLSearchParams(location.search).get('market')); turn = asked < 0 ? OPENING : asked; start(noise[turn]);
 }
 let width = 0;
 new ResizeObserver(() => { const w = $('tile').clientWidth + 'x' + $('tile').clientHeight; if (w === width || !result) return; width = w; if (stage === 'rub' || stage === 'verdict') streak.resize(); else heap.resize(); wake(); }).observe($('tile'));
@@ -162,7 +162,7 @@ async function check(name, text) {
     const r = await run('check_csv', text, document.querySelector('[name=kind]:checked').value, Number($('per').value)), v = r.report, n = v.n_trials;
     const title = n === 1 ? (v.verdict === 'PASS' ? 'It passes, if this was your only try.' : 'Not proven.') : TITLES[v.verdict];
     const lines = [`You tried ${n} ${n === 1 ? 'strategy' : 'strategies'}. The best, <b></b>, scored ${v.sharpe.toFixed(2)}.` + (n > 1 ? ` The best score to expect from luck is ${v.luck_threshold.toFixed(2)}.` : ''),
-      n > 1 ? `Judged alone it looks ${sure(v.psr)} certain to be real. After counting every try, that is ${sure(v.dsr)}. Passing takes 95%.` : `It is ${sure(v.dsr)} certain to be better than nothing. Add every other strategy you tried, or this number is too kind.`];
+      n > 1 ? `On its own, it scores ${sure(v.psr)} on the usual test. Counting every try, it scores ${sure(v.dsr)}. Passing takes 95%.` : `It scores ${sure(v.dsr)} on the usual test, and passing takes 95%. Add every other strategy you tried, or this number is too kind.`];
     if (r.repeats) lines.push(`${r.repeats} ${r.repeats === 1 ? 'column was an exact copy, so it was' : 'columns were exact copies, so they were'} not counted.`);
     const paragraphs = lines.map(l => { const p = el('p'); p.innerHTML = l; const b = p.querySelector('b'); if (b) b.textContent = r.names[r.best]; return p; });
     const canvas = el('canvas', { role: 'img', ariaLabel: `A heap of ${n} cubes, one for each strategy, placed by score.` });

@@ -2,6 +2,7 @@
 import subprocess
 import sys
 import types
+from datetime import date, timedelta
 
 import pytest
 
@@ -142,7 +143,7 @@ def rows(first, value, n=80):
 
 @pytest.mark.parametrize("text", [
     rows("day", lambda i: "%d,%.4f,%.4f" % (i + 1, (i % 5 - 2) / 100, (i % 3 - 1) / 100)),
-    rows("date", lambda i: "2026-01-%02d,%.2f%%,%.2f%%" % (i % 28 + 1, i % 5 - 2, i % 3 - 1)),
+    rows("date", lambda i: "%s,%.2f%%,%.2f%%" % (date(2026, 1, 1) + timedelta(days=i), i % 5 - 2, i % 3 - 1)),
     rows("", lambda i: "%d,%.4f,%.4f" % (20260101 + i * 3, (i % 5 - 2) / 100, (i % 3 - 1) / 100)),
     rows("date", lambda i: "x;%.4f;%.4f" % ((i % 5 - 2) / 100, (i % 3 - 1) / 100)).replace("date,a,b", "date;a;b"),
 ])
@@ -163,6 +164,44 @@ def test_dates_and_row_numbers_are_not_strategies(text):
 def test_bad_files_say_what_to_change(text, kind, words):
     with pytest.raises(BadFile, match=words):
         read_table(text, kind)
+
+
+def test_account_values_are_not_taken_for_returns():
+    # The usual pandas (1 + r).cumprod(). Read as returns, six losers scored 277 and passed.
+    value, lines = 1.0, ["losing"]
+    for i in range(300):
+        value *= 1 + ((i * 7) % 11 - 5.2) / 1000
+        lines.append("%.4f" % value)
+    with pytest.raises(BadFile, match="prices or account values"):
+        read_table("\n".join(lines))
+    assert len(read_table("\n".join(lines), "equity")) == 1
+
+
+def test_newest_day_first_is_turned_round():
+    days = [date(2026, 1, 1) + timedelta(days=i) for i in range(90)]
+    for form in ("%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y", "%Y%m%d", "%d-%b-%Y"):
+        up = ["%s,%d,%d" % (d.strftime(form), 100 + i, 300 - i) for i, d in enumerate(days)]
+        assert read_table("\n".join(["date,a,b"] + up[::-1]), "equity") == read_table("\n".join(["date,a,b"] + up), "equity")
+
+
+def test_one_row_per_share_and_day_is_explained():
+    text = "\n".join(["date,r"] + ["2026-01-%02d,0.01" % (i // 5 + 1) for i in range(100)])
+    with pytest.raises(BadFile, match="same date"):
+        read_table(text)
+
+
+def test_titles_totals_and_european_numbers():
+    text = "\n".join(["My results"] + ["date;a;b"] + ["%02d.01.2026;%s;%s" % (i % 28 + 1, "0,01", "-0,02") for i in range(28)]
+                     + ["%02d.02.2026;%s;%s" % (i % 28 + 1, "0,01", "-0,02") for i in range(28)]
+                     + ["%02d.03.2026;%s;%s" % (i + 1, "0,01", "-0,02") for i in range(28)] + ["Total;0,84;-1,68"])
+    assert [(n, len(v), v[0]) for n, v in read_table(text)] == [("a", 84, 0.01), ("b", 84, -0.02)]
+
+
+def test_files_saved_by_excel_as_unicode(tmp_path, capsys):
+    f = tmp_path / "excel.csv"
+    f.write_bytes(rows("day", lambda i: "%d,%.4f,%.4f" % (i + 1, (i % 5 - 2) / 100, (i % 3 - 1) / 100)).encode("utf-16"))
+    assert main(["check", str(f)]) == 0
+    assert "Trials recorded           2" in capsys.readouterr().out
 
 
 def test_check_command(tmp_path, capsys):
