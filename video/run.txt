@@ -1,0 +1,24 @@
+$ foolsgold run examples/google_sma.py
+
+Best of the search: SmaCross(fast=10,slow=35)
+Return 595%, Sharpe ratio 0.68
+
+foolsgold logged 90 backtests from this run.
+
+foolsgold | study "google_sma"
+--------------------------------------------------------------------
+  Trials recorded           89       58.7 independent, typical correlation 0.59
+  Best trial                #69 fast=10 slow=35 strategy=SmaCross
+  Track record              8.5 yrs  2147 observations
+
+  Sharpe you would report   0.92     annualized
+  Luck threshold            0.55     expected best of 59 zero-edge tries
+  Naive confidence (PSR)    99.7%    ignores the search
+  Deflated Sharpe (DSR)     86.3%    counts the search
+  Haircut Sharpe            0.26     Bonferroni-adjusted
+  Track record needed       19.2 yrs at this Sharpe to reach 95%
+
+  Overfitting (PBO)         12.3%    of 252 re-splits drop the winner to the bottom half
+  Winner averages a loss    6.3%     of those re-splits
+
+  Verdict: UNPROVEN - beats the luck threshold, but not at 95% confidence.

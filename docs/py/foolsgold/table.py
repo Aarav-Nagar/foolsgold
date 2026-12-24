@@ -42,8 +42,10 @@ def _number(cell: str, comma: bool = False) -> Optional[float]:
 
 def _counts_up(cells: List[Optional[float]], name: str, kind: str) -> bool:
     """True when a first column only numbers the rows. An account value that rises by whole dollars is kept."""
-    if any(v is None or v != int(v) for v in cells) or any(b <= a for a, b in zip(cells, cells[1:])):
+    if any(v is None or not math.isfinite(v) or v != int(v) for v in cells) or any(b <= a for a, b in zip(cells, cells[1:])):
         return False
+    if cells[0] > 1e9:                                   # seconds or milliseconds since 1970
+        return True
     steady = all(b - a == 1 for a, b in zip(cells, cells[1:]))
     return kind == "returns" or steady or name.lower() in ("", "day", "date", "time", "timestamp", "index")
 
@@ -71,7 +73,7 @@ def _oldest_first(body: List[List[str]]) -> List[List[str]]:
     days = _dates([row[0] for row in body]) or []
     if len(set(days)) < len(days) * 0.9:
         raise BadFile("Many rows have the same date. Use one row for each day and one column for each strategy.")
-    return [row for _, row in sorted(zip(days, body), key=lambda pair: pair[0])]
+    return [row for _, row in sorted(zip(days, body), key=lambda pair: pair[0])] if days else body
 
 
 def _check_returns(name: str, numbers: List[float]) -> None:
@@ -88,13 +90,22 @@ def _check_returns(name: str, numbers: List[float]) -> None:
 
 def read_table(text: str, kind: str = "returns") -> List[Tuple[str, List[float]]]:
     """Read a file with one row per day and one column per strategy."""
-    lines = text.lstrip("\ufeff").strip()
+    return _read(text, kind)[0]
+
+
+def _read(text: str, kind: str) -> Tuple[List[Tuple[str, List[float]]], int]:
+    """The columns, and how many days were left out because a number was missing."""
+    lines = text.lstrip("\ufeff").strip("\r\n")
+    if not lines.strip():
+        lines = ""
     if not lines:
         raise BadFile("This file is empty.")
     some = lines.splitlines()[:200]
     # A comma can also be a decimal point, so the other two are tried first.
     delimiter = next((d for d in "\t;" if sum(d in line for line in some) > len(some) / 2), ",")
     rows = [r for r in csv.reader(io.StringIO(lines), delimiter=delimiter) if any(c.strip() for c in r)]
+    while len(rows[0]) > 1 and all(len(r) == len(rows[0]) and not r[-1].strip() for r in rows):
+        rows = [r[:-1] for r in rows]                    # a comma at the end of every line
     sizes = [len(r) for r in rows]
     width = max(set(sizes), key=sizes.count)
     while len(rows) > 60 and len(rows[0]) != width:
@@ -105,6 +116,8 @@ def read_table(text: str, kind: str = "returns") -> List[Tuple[str, List[float]]
         "." in c and (c.rfind(".") > c.rfind(",")) for c in cells_in_use)
     values = [_number(c, comma) for c in rows[0]]
     header = any(v is not None and math.isnan(v) for v in values)
+    if not header and not rows[0][0].strip() and sum(bool(r[0].strip()) for r in rows[1:]) > len(rows) / 2:
+        header = True                                    # pandas writes ",5,10,20" above its row labels
     names = [c.strip() for c in rows[0]] if header else ["column %d" % (i + 1) for i in range(width)]
     body = rows[1:] if header else rows
     if len(body) > 1 and body[-1][0].strip().lower().rstrip(":") in ("total", "sum", "average", "mean", "return"):
@@ -118,6 +131,9 @@ def read_table(text: str, kind: str = "returns") -> List[Tuple[str, List[float]]
     dated = width > 1 and _dates([row[0] for row in body]) is not None
     if dated:
         body = _oldest_first(body)
+    known = {n.lower() for n in names}
+    if "volume" in known and "close" in known:
+        raise BadFile("This looks like the daily prices of one share. Use a file with one column for each strategy you tried.")
     columns = []
     for c in range(int(dated), width):
         cells = [_number(row[c], comma) for row in body]
@@ -129,14 +145,21 @@ def read_table(text: str, kind: str = "returns") -> List[Tuple[str, List[float]]
         if words:
             raise BadFile('Row %d of "%s" says "%s", which is not a number.' % (
                 words[0] + 1 + header, names[c] or "column %d" % (c + 1), body[words[0]][c].strip()[:24]))
-        numbers = [v for v in cells if v is not None]
-        if len(numbers) < 60:
-            raise BadFile('"%s" has only %d numbers in it. Use at least 60.' % (names[c], len(numbers)))
-        columns.append((names[c] or "column %d" % (c + 1), numbers))
+        if any(v is not None and math.isinf(v) for v in cells):
+            raise BadFile('"%s" contains a number that is not finite.' % (names[c] or "column %d" % (c + 1)))
+        count = sum(v is not None for v in cells)
+        if count < 60:
+            raise BadFile('"%s" has only %d numbers in it. Use at least 60.' % (names[c] or "column %d" % (c + 1), count))
+        columns.append((names[c] or "column %d" % (c + 1), cells))
     if not columns:
         raise BadFile("There are no columns of numbers in this file.")
     if len(columns) > 1000:
         raise BadFile("This file has %d strategies. This page handles up to 1,000." % len(columns))
+    # Strategies can only be compared on days they all have.
+    full = [i for i in range(len(body)) if all(cells[i] is not None for _, cells in columns)]
+    dropped = len(body) - len(full) if len(full) >= 60 else 0
+    columns = [(name, [cells[i] for i in full] if len(full) >= 60 else [v for v in cells if v is not None])
+               for name, cells in columns]
     if kind == "returns":
         for name, numbers in columns:
             _check_returns(name, numbers)
@@ -144,16 +167,16 @@ def read_table(text: str, kind: str = "returns") -> List[Tuple[str, List[float]]
         for name, numbers in columns:
             if min(numbers) <= 0:
                 raise BadFile('"%s" contains %g. Prices and account values must be above zero.' % (name, min(numbers)))
-    return columns
+    return columns, dropped
 
 
 def check_table(text: str, kind: str = "returns", per_year: float = 252.0,
-                title: str = "your file") -> Tuple[StudyReport, List[Tuple[str, Dict[str, Any]]]]:
-    """The verdict on a file, and each different column with its ledger entry."""
-    columns = read_table(text, kind)
+                title: str = "your file") -> Tuple[StudyReport, List[Tuple[str, Dict[str, Any]]], int]:
+    """The verdict on a file, each different column with its ledger entry, and how many days were left out."""
+    columns, dropped = _read(text, kind)
     with tempfile.TemporaryDirectory() as tmp:
         ledger = Ledger(tmp)
         entries = [record(study=title, name=name, periods_per_year=per_year, ledger=ledger,
                           **{"returns" if kind == "returns" else "equity": numbers}) for name, numbers in columns]
         report = build(title, ledger)
-    return report, [(name, e) for (name, _), e in zip(columns, entries) if not e["dup"]]
+    return report, [(name, e) for (name, _), e in zip(columns, entries) if not e["dup"]], dropped

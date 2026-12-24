@@ -54,7 +54,7 @@ def unpack_returns(data: bytes) -> List[float]:
 class _Lock:
     """Cross-process lock so parallel sweeps cannot interleave appends."""
 
-    def __init__(self, path: Path, timeout: float = 30.0, stale: float = 60.0):
+    def __init__(self, path: Path, timeout: float = 30.0, stale: float = 10.0):
         self.path, self.timeout, self.stale = path, timeout, stale
 
     def __enter__(self):

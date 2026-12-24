@@ -51,7 +51,7 @@
 <section class="wide check" id="check" aria-labelledby="check-title">
   <div>
     <h2 id="check-title">Check your own strategies</h2>
-    <p>Use a CSV file with one row for each day and one column for every strategy you tried. Include the bad ones. The count is the whole point.</p>
+    <p>Use a CSV file with one row for each day and one column for every strategy you tried. Include the bad ones. Leave out benchmarks such as an index.</p>
     <fieldset><legend>The numbers are</legend>
       <label><input type="radio" name="kind" value="returns" checked> Daily returns, such as 0.012 or 1.2%</label>
       <label><input type="radio" name="kind" value="equity"> Prices or account values</label>
@@ -71,7 +71,7 @@
 <section class="wide install" id="install" aria-labelledby="install-title">
   <div>
     <h2 id="install-title">Use it in Python</h2>
-    <p>If you use <a href="https://kernc.github.io/backtesting.py/">backtesting.py</a>, change nothing in your script. Start it with <code>foolsgold run</code> and every try is counted, even the ones you would forget.</p>
+    <p>If you use <a href="https://kernc.github.io/backtesting.py/">backtesting.py</a>, change nothing in your script. Start it with <code>foolsgold run</code> and every try is counted, including the ones inside <code>optimize()</code>.</p>
     <p>This is a real run. The script tried 89 moving-average rules on Google’s share price from 2004 to 2013, then ran the best one again and reported only that: up 595%.</p>
     <p>For anything else, one line above your function logs each call.</p>
   </div>
@@ -114,13 +114,14 @@ def backtest(lookback, hold):
   <h2 id="how">How it decides</h2>
   <ol>
     <li><strong>Count the tries.</strong> Every backtest is logged. Strategies that move together count as less than one each.</li>
-    <li><strong>Draw the luck line.</strong> That is the best score to expect from that many tries if none of them work.</li>
-    <li><strong>Test the winner against it.</strong> To pass, it has to be 95% certain to beat luck, after allowing for its length and its worst days.</li>
+    <li><strong>Draw the luck line.</strong> That is the score the best of that many reaches on average if none of them work.</li>
+    <li><strong>Test the winner against it.</strong> To pass, it has to score at least 95% on a test against that line. The test allows for its length and its worst days.</li>
   </ol>
   <h3>What it can't do</h3>
   <ul>
-    <li>It misses some real ones. We hid a strategy that truly works in 300 five-year searches, and 171 passed.</li>
+    <li>It misses some real ones. We hid a strategy with a true Sharpe ratio of 2 in 300 five-year searches, and 171 passed.</li>
     <li>It only counts tries it is told about. If you leave some out, the luck line is too low.</li>
+    <li>It compares with zero, not with the market. When prices rise for years, simply holding can pass.</li>
     <li>It tests for luck, not for bugs. A backtest that peeks at the future can still pass.</li>
     <li>A pass means the past result is hard to explain by luck. It does not promise future returns, and this is not trading advice.</li>
   </ul>

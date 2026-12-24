@@ -72,8 +72,13 @@ def build(study: str, ledger: Optional[Ledger] = None) -> StudyReport:
     n_trials = len(trials)
 
     series = [r for r in (ledger.load_returns(e) for e in trials) if r is not None]
+    series.sort()                # parallel searches log in any order; the score must not depend on it
     r2 = stats.mean_squared_correlation(series)
-    n_eff = stats.effective_trials(n_trials, r2)
+    # Only trials of one length can be compared with each other. The rest are counted
+    # as separate ideas, because nothing shows that they are not.
+    lengths = [len(s) for s in series]
+    compared = max((lengths.count(k) for k in set(lengths)), default=0)
+    n_eff = n_trials - compared + stats.effective_trials(compared, r2) if compared else float(n_trials)
 
     # Variance of Sharpe across trials, measured annualized so mixed bar sizes
     # compare sensibly, then expressed in the best trial's own periods.
@@ -133,17 +138,22 @@ def _pct(x: float) -> str:
     return "%.1f%%" % (100.0 * x)
 
 
+def _score(dsr: float) -> str:
+    """Never let 94.96% round up to the 95% that passes."""
+    return _pct(min(dsr, 0.949) if 0.949 < dsr < CONFIDENCE else dsr)
+
+
 def render_text(r: StudyReport) -> str:
     rule = "-" * 68
     if r.verdict == EMPTY:
         return 'foolsgold | study "%s"\n%s\n  No trials recorded.\n' % (r.study, rule)
     corr = "" if r.rms_correlation is None else ", typical correlation %.2f" % r.rms_correlation
     label = ("#%d %s" % (r.best_seq, r.best_name or _params(r.best_params))).rstrip()
-    needed = ("never: it is under the luck threshold" if math.isinf(r.years_needed)
+    needed = ("not reachable at today's luck threshold" if math.isinf(r.years_needed)
               else "%.1f yrs at this Sharpe to reach 95%%" % r.years_needed)
     observed = "%d observations" % r.observations
     if r.variance_inflation >= 1.05:
-        observed += ", worth %d: returns repeat day to day" % r.independent_observations
+        observed += ", worth %d: returns repeat from one period to the next" % r.independent_observations
     rows = [
         ("Trials recorded", "%d" % r.n_trials,
          "%.1f independent%s" % (r.n_effective, corr)),
@@ -154,7 +164,7 @@ def render_text(r: StudyReport) -> str:
         ("Luck threshold", "%.2f" % r.luck_threshold,
          "expected best of %.0f zero-edge tries" % r.n_effective),
         ("Naive confidence (PSR)", _pct(r.psr), "ignores the search"),
-        ("Deflated Sharpe (DSR)", _pct(r.dsr), "counts the search"),
+        ("Deflated Sharpe (DSR)", _score(r.dsr), "counts the search"),
         ("Haircut Sharpe", "%.2f" % r.haircut_sharpe, "Bonferroni-adjusted"),
         ("Track record needed", "", needed),
     ]
@@ -162,7 +172,7 @@ def render_text(r: StudyReport) -> str:
         rows += [
             None,
             ("Overfitting (PBO)", _pct(r.pbo), "of %d re-splits drop the winner to the bottom half" % r.pbo_splits),
-            ("Winner then loses money", _pct(r.pbo_loss), "of those re-splits"),
+            ("Winner averages a loss", _pct(r.pbo_loss), "of those re-splits"),
         ]
     out = ['foolsgold | study "%s"' % r.study, rule]
     for row in rows:
@@ -202,8 +212,8 @@ def render_markdown(r: StudyReport) -> str:
         "| Verdict | **{verdict}** |\n"
         "| Ledger head | `{head}` |\n"
     ).format(study=r.study, n=r.n_trials, eff=r.n_effective, sr=r.sharpe, luck=r.luck_threshold,
-             dsr=_pct(r.dsr), hc=r.haircut_sharpe, verdict=r.verdict, head=r.ledger_head[:16],
-             pbo="" if r.pbo is None else "| Probability of overfitting | %s |\n" % _pct(r.pbo))
+             dsr=_score(r.dsr), hc=r.haircut_sharpe, verdict=r.verdict, head=r.ledger_head[:16],
+             pbo="" if r.pbo is None else "| Re-splits where the winner lands in the bottom half (PBO) | %s |\n" % _pct(r.pbo))
 
 
 _COLORS = {PASS: "#2ea44f", UNPROVEN: "#bf8700", FOOLS_GOLD: "#cf222e", EMPTY: "#6e7781"}
@@ -212,7 +222,7 @@ _COLORS = {PASS: "#2ea44f", UNPROVEN: "#bf8700", FOOLS_GOLD: "#cf222e", EMPTY: "
 def render_badge(r: StudyReport) -> str:
     """A static SVG badge: trial count and Deflated Sharpe Ratio."""
     left = "foolsgold"
-    right = "no trials" if r.verdict == EMPTY else "%d trials | DSR %s" % (r.n_trials, _pct(r.dsr))
+    right = "no trials" if r.verdict == EMPTY else "%d trials | DSR %s" % (r.n_trials, _score(r.dsr))
     lw, rw = 10 + int(6.6 * len(left)), 10 + int(6.6 * len(right))
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="20" role="img" aria-label="{l}: {r}">'

@@ -10,7 +10,7 @@ import foolsgold as fg
 from foolsgold import autolog
 from foolsgold.cli import main
 from foolsgold.ledger import Ledger
-from foolsgold.table import BadFile, read_table
+from foolsgold.table import BadFile, check_table, read_table
 
 
 class Curve:
@@ -119,12 +119,13 @@ if __name__ == "__main__":
 """
 
 
-@pytest.mark.filterwarnings("ignore")
-def test_the_real_library_if_it_is_here(tmp_path):
+@pytest.mark.parametrize("pool", ["", "    import backtesting, multiprocessing\n    backtesting.Pool = multiprocessing.Pool\n"])
+def test_the_real_library_if_it_is_here(tmp_path, pool):
     # A script in its own process: on Linux, optimize() hands its tries to forked workers.
+    # With a pool of new processes, which backtesting.py suggests on Windows, only 1 of 90 used to be seen.
     pytest.importorskip("backtesting")
     script = tmp_path / "hold.py"
-    script.write_text(REAL)
+    script.write_text(REAL.replace('"__main__":\n', '"__main__":\n' + pool))
     done = subprocess.run([sys.executable, "-W", "ignore", "-m", "foolsgold", "run", "--dir", str(tmp_path / "log"),
                            str(script)], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
@@ -133,6 +134,48 @@ def test_the_real_library_if_it_is_here(tmp_path):
     assert {e["params"]["size"] for e in entries} == {0.25, 0.5, 0.75}
     assert all(e["ppy"] == 252 and e["n"] == 299 for e in entries)
     assert ledger.verify()[0]
+
+
+MANY = """from backtesting.lib import MultiBacktest
+from backtesting.test import GOOG
+from hold import Hold
+if __name__ == "__main__":
+    print(MultiBacktest([GOOG.iloc[:300], GOOG.iloc[300:600]], Hold, cash=100000, finalize_trades=True).run().shape)
+"""
+
+
+def test_several_shares_at_once(tmp_path):
+    pytest.importorskip("backtesting")
+    (tmp_path / "hold.py").write_text(REAL)
+    (tmp_path / "main.py").write_text(MANY)
+    done = subprocess.run([sys.executable, "-W", "ignore", "-m", "foolsgold", "run", "--dir", str(tmp_path / "log"),
+                           str(tmp_path / "main.py")], capture_output=True, text=True)
+    assert "logged 2 backtests" in done.stdout, done.stderr
+    assert Ledger(tmp_path / "log").studies() == [tmp_path.name + "/main"]
+
+
+def test_tries_made_before_a_script_breaks_are_judged(library, tmp_path, capsys):
+    script = tmp_path / "breaks.py"
+    script.write_text(SCRIPT + "    import foolsgold\n    foolsgold.watch('elsewhere')\n    Backtest().run(fast=9)\n    1 / 0\n")
+    assert main(["run", "--dir", str(tmp_path / "log"), str(script), "1", "2"]) == 1
+    shown = capsys.readouterr()
+    assert "logged 3 backtests" in shown.out and "ZeroDivisionError" in shown.err
+
+
+def test_tries_that_could_not_be_logged_are_reported(library, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(autolog, "record", lambda *a, **k: 1 / 0)
+    script = tmp_path / "search.py"
+    script.write_text(SCRIPT)
+    with pytest.warns(RuntimeWarning):
+        assert main(["run", "--dir", str(tmp_path / "log"), str(script), "1", "2"]) == 1
+    assert "2 backtests could not be logged" in capsys.readouterr().err
+
+
+def test_a_message_given_to_exit_is_shown(library, tmp_path, capsys):
+    script = tmp_path / "stops.py"
+    script.write_text("raise SystemExit('no data file')")
+    assert main(["run", "--dir", str(tmp_path / "log"), str(script)]) == 1
+    assert "no data file" in capsys.readouterr().err
 
 
 # ---- files ----------------------------------------------------------------
@@ -202,6 +245,34 @@ def test_files_saved_by_excel_as_unicode(tmp_path, capsys):
     f.write_bytes(rows("day", lambda i: "%d,%.4f,%.4f" % (i + 1, (i % 5 - 2) / 100, (i % 3 - 1) / 100)).encode("utf-16"))
     assert main(["check", str(f)]) == 0
     assert "Trials recorded           2" in capsys.readouterr().out
+
+
+def cells(i):
+    return "%.4f,%.4f" % ((i % 5 - 2) / 100, (i % 3 - 1) / 100)
+
+
+def test_number_headings_clocks_and_trailing_commas():
+    pandas = "\n".join([",5,10"] + ["%d,%s" % (i, cells(i)) for i in range(80)])
+    assert [(n, len(v)) for n, v in read_table(pandas)] == [("5", 80), ("10", 80)]
+    clock = "\n".join(["open_time,a,b"] + ["%d,%d,%d" % (1700000000000 + i * 86400000, 100 + i % 5, 90 + i % 3) for i in range(80)])
+    assert [n for n, _ in read_table(clock, "equity")] == ["a", "b"]
+    commas = "\n".join(["day,a,b,"] + ["%d,%s," % (i, cells(i)) for i in range(80)])
+    assert [n for n, _ in read_table(commas)] == ["a", "b"]
+    tabs = "\n".join(["\ta\tb"] + ["%d\t%s" % (i, cells(i).replace(",", "\t")) for i in range(80)])
+    assert [n for n, _ in read_table(tabs)] == ["a", "b"]
+
+
+def test_days_with_a_missing_number_are_left_out_for_everyone():
+    lines = ["day,a,b"] + ["%d,%s" % (i, cells(i)) for i in range(80)]
+    lines[11], lines[31] = "10,,0.01", "30,0.01,"
+    report, used, dropped = check_table("\n".join(lines))
+    assert dropped == 2 and report.observations == 78 and len(used) == 2
+
+
+def test_the_prices_of_one_share_are_not_five_strategies():
+    text = "\n".join(["Date,Open,High,Low,Close,Volume"] + ["%s,10,11,9,10.5,%d" % (date(2026, 1, 1) + timedelta(days=i), 1000 + i) for i in range(80)])
+    with pytest.raises(BadFile, match="one share"):
+        read_table(text, "equity")
 
 
 def test_check_command(tmp_path, capsys):

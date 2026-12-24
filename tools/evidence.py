@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
@@ -46,15 +47,28 @@ def fresh_years(seed: int):
     return r["report"]["psr"] >= 0.95, r["report"]["sharpe"], r["after"]["sharpe"]
 
 
+def near_copies(seed: int) -> bool:
+    """Five useless strategies that move almost together (correlation 0.9), over three years."""
+    rng = random.Random(1_000_000 + seed)
+    shared = [rng.gauss(0, 1) for _ in range(756)]
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = Ledger(tmp)
+        for _ in range(5):
+            record([0.01 * (0.9 ** 0.5 * s + 0.1 ** 0.5 * rng.gauss(0, 1)) for s in shared], study="copies", ledger=ledger)
+        return build("copies", ledger).verdict == PASS
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=300)
     parser.add_argument("--fresh", type=int, default=60)
     parser.add_argument("--jobs", type=int, default=6)
+    parser.add_argument("--copies", type=int, default=3000)
     args = parser.parse_args()
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
         five = list(pool.map(five_years, range(args.runs)))
         fresh = list(pool.map(fresh_years, range(args.fresh)))
+        copies = sum(pool.map(near_copies, range(args.copies), chunksize=50))
     out = {
         "version": __version__,
         "five_years": {"searches": args.runs, "fooled_judging_it_alone": sum(a for a, _, _ in five),
@@ -64,6 +78,7 @@ def main() -> int:
                         "sharpe_when_picked": round(sum(b for _, b, _ in fresh) / len(fresh), 2),
                         "sharpe_on_fresh_years": round(sum(c for _, _, c in fresh) / len(fresh), 2)},
     }
+    out["near_copies"] = {"searches": args.copies, "passed": copies}
     print(json.dumps(out, indent=1))
     if args.runs == 300 and args.fresh == 60:
         (ROOT / "docs/data/evidence.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8", newline="\n")

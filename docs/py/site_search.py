@@ -118,12 +118,13 @@ def _without_head(report) -> str:
 
 def check_csv(text: str, kind: str = "returns", per_year: float = 252.0) -> Dict[str, Any]:
     """Judge a visitor's file."""
-    report, used = check_table(text, kind, per_year)
+    report, used, dropped = check_table(text, kind, per_year)
     return {
         "names": [name for name, _ in used],
         "sharpes": [round(e["sharpe"] * math.sqrt(per_year), 4) for _, e in used],
         "best": [e["seq"] for _, e in used].index(report.best_seq),
         "repeats": report.n_duplicates,
+        "dropped": dropped,
         "report": _numbers(report),
         "text": _without_head(report),
     }

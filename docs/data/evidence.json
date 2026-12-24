@@ -11,5 +11,9 @@
   "looked_real": 45,
   "sharpe_when_picked": 0.66,
   "sharpe_on_fresh_years": 0.01
+ },
+ "near_copies": {
+  "searches": 3000,
+  "passed": 224
  }
 }

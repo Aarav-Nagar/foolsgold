@@ -19,19 +19,19 @@ By construction none of them has any edge.
 
 foolsgold | study "noise-search"
 --------------------------------------------------------------------
-  Trials recorded           192      128.1 independent, typical correlation 0.58
+  Trials recorded           192      127.8 independent, typical correlation 0.58
   Best trial                #120 fast=13 side=fade slow=200
   Track record              10.0 yrs 2520 observations
 
   Sharpe you would report   0.68     annualized
   Luck threshold            0.91     expected best of 128 zero-edge tries
   Naive confidence (PSR)    98.4%    ignores the search
-  Deflated Sharpe (DSR)     23.6%    counts the search
+  Deflated Sharpe (DSR)     23.7%    counts the search
   Haircut Sharpe            0.00     Bonferroni-adjusted
-  Track record needed       never: it is under the luck threshold
+  Track record needed       not reachable at today's luck threshold
 
   Overfitting (PBO)         43.3%    of 252 re-splits drop the winner to the bottom half
-  Winner then loses money   43.3%    of those re-splits
+  Winner averages a loss    43.3%    of those re-splits
 
   Verdict: FOOL'S GOLD - no better than the best of that many zero-edge tries.
 ```
@@ -149,11 +149,11 @@ Then, from the shell:
 |---|---|
 | Trials recorded | Distinct backtests in this study, and how many independent bets they amount to once correlation between them is taken into account. |
 | Luck threshold | The best Sharpe you should expect from that many strategies if none of them worked. |
-| Naive confidence (PSR) | Probability the true Sharpe is above zero if this had been your only attempt. |
-| Deflated Sharpe (DSR) | The same probability measured against the luck threshold. 95% or more is a `PASS`. |
+| Naive confidence (PSR) | How strongly the record beats zero if this had been your only attempt (one minus the p-value). It is not the chance that the strategy is real. |
+| Deflated Sharpe (DSR) | The same test against the luck threshold. 95% or more is a `PASS`. |
 | Haircut Sharpe | What the Sharpe is worth after a Bonferroni correction for the number of trials. |
-| Track record needed | How much data this Sharpe would need to clear the bar. |
-| Overfitting (PBO) | Split the history in half 252 ways and pick a winner on one half each time. This is how often that winner lands in the bottom half of the field on the other half. |
+| Track record needed | How much data this Sharpe would need if the luck threshold stayed where it is now. |
+| Overfitting (PBO) | Split the history in half 252 ways and pick a winner on one half each time. This is how often that winner lands in the bottom half of the field on the other half. The winner is picked again each time, so it is not always your best trial. Pure noise averages about 50%. |
 
 The formulas, their sources and the reasoning are in
 [docs/how-it-works.md](docs/how-it-works.md).
@@ -186,9 +186,10 @@ pure-noise markets (5 years each), where every "discovery" is false:
 | Judging the winner as if it were the only try (PSR >= 95%) | 226 of 300 (75%) |
 | foolsgold verdict `PASS` | 0 of 300 |
 
-Zero is stricter than the 5% a perfectly calibrated test would allow: the
-independent-trial estimate over-counts on purpose, so a real edge needs a
-little more evidence to pass. Run it yourself; it takes a few minutes.
+Zero is stricter than the 5% a perfectly calibrated test would allow, because
+the count of independent trials usually errs on the high side. Near-copies of
+one idea are the exception: with five strategies that move almost together,
+224 of 3,000 noise searches passed (7%). Run it yourself; it takes a few minutes.
 Every figure quoted here and on the web page comes from
 [docs/data/evidence.json](docs/data/evidence.json), and a test compares them.
 
@@ -209,8 +210,10 @@ Every figure quoted here and on the web page comes from
   changed.
 - **It misses some real strategies.** With a true Sharpe ratio of 2 hidden among
   192 useless ones and five years of data, 171 of 300 passed.
-- **The independent-trial estimate is conservative** and only compares trials
-  with the same number of observations.
+- **It compares with zero, not with the market.** When prices rise for years,
+  simply holding can pass.
+- **Only trials of the same length can be compared.** Any others count as
+  separate ideas, which is the strict side.
 - Nothing here is investment advice.
 
 ## Roadmap

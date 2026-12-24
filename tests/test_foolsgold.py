@@ -1,6 +1,8 @@
 import json
 import math
+import os
 import random
+import time
 
 import pytest
 
@@ -287,7 +289,7 @@ def test_smoothed_returns_need_more_evidence(ledger):
     (entry,) = ledger.entries("smooth")
     before = stats.probabilistic_sharpe(entry["sharpe"], entry["n"], entry["skew"], entry["kurt"])
     assert r.psr < before
-    assert "returns repeat day to day" in str(r)
+    assert "returns repeat from one period" in str(r)
 
 
 def test_report_shows_overfitting_only_when_it_can_be_measured(ledger):
@@ -296,7 +298,7 @@ def test_report_shows_overfitting_only_when_it_can_be_measured(ledger):
     fg.record(noise(500, 2), study="one", ledger=ledger)
     r = build("one", ledger)
     assert 0.0 <= r.pbo <= 1.0 and "Overfitting (PBO)" in str(r)
-    assert "Probability of overfitting" in render_markdown(r)
+    assert "(PBO)" in render_markdown(r)
 
 
 # ---- command line ---------------------------------------------------------
@@ -321,3 +323,40 @@ def test_demo_runs(capsys):
     assert main(["demo", "--years", "2"]) == 0
     out = capsys.readouterr().out
     assert "pure noise" in out and "Verdict" in out
+
+
+def test_trials_of_other_lengths_still_count(ledger):
+    # One near-copy once made forty unrelated tries of other lengths count as a single idea.
+    first = noise(700, 0)
+    fg.record(first, study="mixed", ledger=ledger)
+    fg.record([r + 1e-5 * i for i, r in enumerate(noise(700, 0, vol=0.0101))], study="mixed", ledger=ledger)
+    for i in range(1, 40):
+        fg.record(noise(700 - i, i), study="mixed", ledger=ledger)
+    report = build("mixed", ledger)
+    assert report.n_trials == 41 and report.n_effective > 39
+
+
+def test_a_score_just_under_the_bar_is_not_rounded_up_to_it():
+    from foolsgold.reporting import _score
+    assert _score(0.94996) == "94.9%" and _score(0.95) == "95.0%" and _score(0.2361) == "23.6%"
+
+
+def test_a_lock_left_by_a_killed_run_does_not_lose_tries(ledger):
+    ledger.dir.mkdir(parents=True)
+    (ledger.dir / "ledger.lock").touch()
+    old = time.time() - 11
+    os.utime(ledger.dir / "ledger.lock", (old, old))
+    start = time.time()
+    fg.record(noise(100, 1), ledger=ledger)
+    assert time.time() - start < 5 and len(ledger.entries()) == 1
+
+
+def test_the_order_of_the_tries_does_not_change_the_score(tmp_path):
+    tries = [noise(300, i) for i in range(80)]            # more pairs than are compared one by one
+    scores = []
+    for n, order in enumerate((tries, tries[::-1])):
+        book = Ledger(tmp_path / str(n))
+        for t in order:
+            fg.record(t, study="s", ledger=book)
+        scores.append(build("s", book).dsr)
+    assert scores[0] == scores[1]

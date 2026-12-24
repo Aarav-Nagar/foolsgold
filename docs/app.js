@@ -5,6 +5,7 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 const percent = (v, digits = 0) => { const n = Math.abs(v) * 100; return (n >= 1000 ? Math.round(n).toLocaleString('en-US') : n.toFixed(digits)) + '%'; };
 const sure = p => p > 0.999 ? 'more than 99.9%' : percent(p, 1);
 const pair = (a, b) => { const d = a.toFixed(2) === b.toFixed(2) ? 3 : 2; return [a.toFixed(d), b.toFixed(d)]; };   // 0.61 against 0.61 explains nothing
+const score = p => p > 0.949 && p < 0.95 ? '94.9%' : sure(p);      // 94.96% must not look like the 95% that passes
 const say = words => { $('announce').textContent = words; };
 
 async function read(url) {
@@ -86,8 +87,8 @@ function found() {
   stage = 'found'; const r = result.report, n = r.n_trials, t = result.tries[result.best];
   words(`The best one made ${percent(result.gain)} in ten years.`, [
     (t[0] ? describe(t) + ' ' : '') + `On its own, it scores <b>${sure(r.psr)}</b> on the usual test. Most people stop at 95%.`,
-    result.planted ? `But ${n} were tried. The red line is the best score to expect from that many if none of them work.` : `But you tried ${n}. The red line is the best score to expect from that many if none of them work.`]);
-  buttons(['Rub it on the tile', rub]); say(`All ${n} tried. The best scored ${r.sharpe.toFixed(2)}. The most to expect from luck is ${r.luck_threshold.toFixed(2)}.`);
+    result.planted ? `But ${n} were tried. The red line is what the best of that many scores on average if none of them work.` : `But you tried ${n}. The red line is what the best of that many scores on average if none of them work.`]);
+  buttons(['Rub it on the tile', rub]); say(`All ${n} tried. The best scored ${r.sharpe.toFixed(2)}. By luck alone, the best of that many scores about ${r.luck_threshold.toFixed(2)} on average.`);
 }
 
 function rub() {
@@ -120,8 +121,8 @@ function verdict() {
   stage = 'verdict'; auto = false; grabbed = null; const r = result.report, gain = result.after.gain, s = $('slider'); s.hidden = true; s.tabIndex = -1;
   const fresh = Math.abs(gain) < 0.005 ? 'On five fresh years it made nothing.' : gain < 0 ? `On five fresh years it lost ${percent(gain)}.` : `On five fresh years it made ${percent(gain)}` + (result.planted ? '.' : '. Luck can strike twice, but the market is still random numbers.');
   const [mark, line] = pair(r.sharpe, r.luck_threshold), why = { PASS: `It scored ${r.sharpe.toFixed(2)}. Luck alone should reach about ${r.luck_threshold.toFixed(2)}. Counting every try, it still scores <b>${sure(r.dsr)}</b> on the test. Passing takes 95%.`,
-    "FOOL'S GOLD": `It scored ${mark}, but the best of that many useless strategies should reach about ${line} by luck. Counting all ${r.n_trials} tries, the ${sure(r.psr)} falls to <b>${percent(r.dsr, 1)}</b>. Passing takes 95%.`,
-    UNPROVEN: `It scored ${mark}, past the ${line} that luck should reach. Counting all ${r.n_trials} tries, the ${sure(r.psr)} falls to <b>${percent(r.dsr, 1)}</b>. Passing takes 95%.` }[r.verdict];
+    "FOOL'S GOLD": `It scored ${mark}, but the best of that many useless strategies should reach about ${line} by luck. Counting all ${r.n_trials} tries, the ${sure(r.psr)} falls to <b>${score(r.dsr)}</b>. Passing takes 95%.`,
+    UNPROVEN: `It scored ${mark}, past the ${line} that luck should reach. Counting all ${r.n_trials} tries, the ${sure(r.psr)} falls to <b>${score(r.dsr)}</b>. Passing takes 95%.` }[r.verdict];
   words(TITLES[r.verdict], [fresh, why, 'The verdict used only the first ten years. The streak is the answer: we built this market, so we know what is real.'], 'verdict' + (r.verdict === 'PASS' ? ' gold' : ''));
   if (result.planted) buttons(['New random market', another], ['Check your own', () => { location.hash = '#check'; }, true]); else buttons(['Now hide a real one in the pile', hide], ['New random market', another, true]);
   $('extra').replaceChildren(el('details', {}, el('summary', { textContent: 'Full report from foolsgold' }), el('pre', { className: 'report', tabIndex: 0, textContent: result.text })));
@@ -160,10 +161,11 @@ async function check(name, text) {
   const box = $('result'); box.replaceChildren(el('p', { className: 'empty', textContent: pythonReady ? `Checking ${name}…` : `Loading Python, then checking ${name}…` }));
   try {
     const r = await run('check_csv', text, document.querySelector('[name=kind]:checked').value, Number($('per').value)), v = r.report, n = v.n_trials;
-    const title = n === 1 ? (v.verdict === 'PASS' ? 'It passes, if this was your only try.' : 'Not proven.') : TITLES[v.verdict];
-    const lines = [`You tried ${n} ${n === 1 ? 'strategy' : 'strategies'}. The best, <b></b>, scored ${v.sharpe.toFixed(2)}.` + (n > 1 ? ` The best score to expect from luck is ${v.luck_threshold.toFixed(2)}.` : ''),
-      n > 1 ? `On its own, it scores ${sure(v.psr)} on the usual test. Counting every try, it scores ${sure(v.dsr)}. Passing takes 95%.` : `It scores ${sure(v.dsr)} on the usual test, and passing takes 95%. Add every other strategy you tried, or this number is too kind.`];
+    const title = n === 1 ? (v.verdict === 'PASS' ? 'It passes, if this was your only try.' : TITLES[v.verdict]) : v.verdict === 'PASS' ? 'It passes.' : TITLES[v.verdict];
+    const lines = [`You tried ${n} ${n === 1 ? 'strategy' : 'strategies'}. The best, <b></b>, scored ${v.sharpe.toFixed(2)}.` + (n > 1 ? ` By luck alone, the best of that many would average ${v.luck_threshold.toFixed(2)}.` : ''),
+      n > 1 ? `On its own, it scores ${sure(v.psr)} on the usual test. Counting every try, it scores ${score(v.dsr)}. Passing takes 95%.` : `It scores ${score(v.dsr)} on the usual test, and passing takes 95%. Add every other strategy you tried, or this number is too kind.`];
     if (r.repeats) lines.push(`${r.repeats} ${r.repeats === 1 ? 'column was an exact copy, so it was' : 'columns were exact copies, so they were'} not counted.`);
+    if (r.dropped) lines.push(`${r.dropped} ${r.dropped === 1 ? 'day was' : 'days were'} left out because a strategy had no number that day.`);
     const paragraphs = lines.map(l => { const p = el('p'); p.innerHTML = l; const b = p.querySelector('b'); if (b) b.textContent = r.names[r.best]; return p; });
     const canvas = el('canvas', { role: 'img', ariaLabel: `A heap of ${n} cubes, one for each strategy, placed by score.` });
     canvas.setAttribute('role', 'img');

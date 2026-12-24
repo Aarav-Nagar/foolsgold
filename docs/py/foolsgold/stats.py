@@ -183,8 +183,9 @@ def effective_trials(n_trials: int, mean_sq_correlation: Optional[float]) -> flo
     Fifty near-identical variations of one idea are not fifty independent
     bets. This is Nyholt's (2004) effective number of tests,
     1 + (N - 1)(1 - mean squared correlation): perfectly correlated trials
-    count once, uncorrelated trials all count. It errs toward over-counting,
-    which is the safe direction for a tool whose job is skepticism.
+    count once, uncorrelated trials all count. It usually over-counts, which is
+    the safe direction, but near-copies of one idea can slip through a little more
+    often than 5% of the time (tools/evidence.py measures it).
     """
     if n_trials <= 1 or mean_sq_correlation is None:
         return float(n_trials)

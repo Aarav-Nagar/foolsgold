@@ -6,13 +6,14 @@ import json
 import os
 import sys
 import tempfile
+import traceback
 from typing import List, Optional
 
 from . import __version__, demo as demo_mod, reporting as report_mod
 from .api import record
 from .ledger import Ledger
 from .table import BadFile, check_table, decode
-from .autolog import run_script
+from .autolog import lost, run_script, study_name
 
 
 def _ledger(args) -> Ledger:
@@ -45,7 +46,7 @@ def cmd_report(args) -> int:
 def cmd_run(args) -> int:
     """Run a script, count every backtest in it, then judge the best one."""
     ledger = _ledger(args)
-    study = args.study or os.path.splitext(os.path.basename(args.script))[0]
+    study = args.study or study_name(args.script)
     if not os.path.isfile(args.script):
         print("There is no file called %s." % args.script, file=sys.stderr)
         return 2
@@ -60,9 +61,17 @@ def cmd_run(args) -> int:
         return 2
     except SystemExit as e:                              # the script's own exit code
         code = e.code if isinstance(e.code, int) else int(e.code is not None)
+        if e.code is not None and not isinstance(e.code, int):
+            print(e.code, file=sys.stderr)
+    except Exception:                                    # the tries made before it broke still count
+        traceback.print_exc()
+        code = 1
     entries = ledger.entries(study)
+    if lost:
+        print("\n%d backtests could not be logged, so any verdict here is too kind. The first reason: %s."
+              % (len(lost), lost[0]), file=sys.stderr)
     if len(entries) == before:
-        print("\nThis script ran no backtests with backtesting.py, so there is nothing to judge.", file=sys.stderr)
+        print("\nThere is nothing to judge." if lost else "\nThis script ran no backtests with backtesting.py, so there is nothing to judge.", file=sys.stderr)
         return code or 1
     report = report_mod.build(study, ledger)
     print("\nfoolsgold logged %d backtests from this run.\n" % (len(entries) - before))
@@ -71,13 +80,18 @@ def cmd_run(args) -> int:
 
 
 def cmd_check(args) -> int:
+    if not args.per_year > 0:
+        print("--per-year must be more than zero.", file=sys.stderr)
+        return 2
     try:
         with open(args.file, "rb") as fh:
             text = decode(fh.read())
-        report, _ = check_table(text, "equity" if args.equity else "returns", args.per_year, os.path.basename(args.file))
+        report, _, dropped = check_table(text, "equity" if args.equity else "returns", args.per_year, os.path.basename(args.file))
     except (OSError, BadFile) as e:
         print("Cannot check %s: %s" % (args.file, e.strerror if isinstance(e, OSError) else e), file=sys.stderr)
         return 2
+    if dropped:
+        print("Left out %d days on which a strategy had no number.\n" % dropped, file=sys.stderr)
     print(json.dumps(report.to_dict(), indent=2) if args.json else report_mod.render_text(report),
           end="\n" if args.json else "")
     return int(args.strict and report.verdict != report_mod.PASS)

@@ -21,6 +21,17 @@ had logged every try yourself. This version removes both limits.
 
 **Fixed**
 
+- **Tries of different lengths were counted as one idea.** One near-copy among 40 unrelated
+  strategies of other lengths made 41 tries count as 1.1, and random numbers could pass. Tries
+  that cannot be compared now count as separate ideas.
+- **A pool of processes hid the search.** With the pool backtesting.py suggests on Windows,
+  1 of 90 tries was logged. All of them are now, and `foolsgold run` says so if any is not.
+- **Account values read as daily returns could pass.** Files are checked for that, for days in
+  the wrong order, missing numbers, number headings and one share's own prices.
+- A killed run left a lock behind that made the next run lose tries.
+- Several sentences claimed too much. A 95% test result is not a 95% chance that a strategy
+  is real, and the luck line is an average, not a limit.
+
 - Returns that repeat from day to day, such as stale or smoothed prices, made a strategy
   look better tested than it was. The number of observations is now cut to allow for
   this. The change can only make a verdict stricter.
@@ -30,6 +41,7 @@ had logged every try yourself. This version removes both limits.
 
 - Automatic logging for vectorbt and backtrader.
 - A way to know about tries made before you installed foolsgold.
+- Near-copies of one idea still pass on random numbers about 7% of the time, not 5%.
 
 ## 0.1.0 (November 2026)
 

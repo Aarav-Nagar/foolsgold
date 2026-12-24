@@ -62,6 +62,12 @@ def test_quoted_evidence_matches_the_evidence_file():
     assert "scored %.2f on average, down from %.2f" % (fresh["sharpe_on_fresh_years"], fresh["sharpe_when_picked"]) in page
 
 
+def test_quoted_near_copies():
+    copies = json.loads((DOCS / "data/evidence.json").read_text(encoding="utf-8"))["near_copies"]
+    assert "%d of 3,000 noise searches passed" % copies["passed"] in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert copies["searches"] == 3000
+
+
 def test_sample_file_can_be_checked():
     result = site_search.check_csv((DOCS / "data/sample.csv").read_text(encoding="utf-8"))
     assert len(result["names"]) == 24 and "day" not in result["names"]
