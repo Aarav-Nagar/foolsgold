@@ -1,8 +1,9 @@
-"""Command line interface: foolsgold report | log | verify | badge | demo."""
+"""Command line interface: foolsgold run | check | report | log | verify | badge | demo."""
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import tempfile
 from typing import List, Optional
@@ -10,6 +11,8 @@ from typing import List, Optional
 from . import __version__, demo as demo_mod, reporting as report_mod
 from .api import record
 from .ledger import Ledger
+from .table import BadFile, check_table
+from .autolog import run_script
 
 
 def _ledger(args) -> Ledger:
@@ -37,6 +40,47 @@ def cmd_report(args) -> int:
     if args.strict and any(r.verdict != report_mod.PASS for r in reports):
         return 1
     return 0
+
+
+def cmd_run(args) -> int:
+    """Run a script, count every backtest in it, then judge the best one."""
+    ledger = _ledger(args)
+    study = args.study or os.path.splitext(os.path.basename(args.script))[0]
+    if not os.path.isfile(args.script):
+        print("There is no file called %s." % args.script, file=sys.stderr)
+        return 2
+    before, code = len(ledger.entries(study)), 0
+    try:
+        run_script(args.script, args.args, study, ledger)
+    except ImportError as e:
+        if "watch() logs runs" not in str(e):
+            raise
+        print("foolsgold run counts backtests made with backtesting.py, which is not installed here.\n"
+              "Install it, or log each run with foolsgold.record(returns).", file=sys.stderr)
+        return 2
+    except SystemExit as e:                              # the script's own exit code
+        code = e.code if isinstance(e.code, int) else int(e.code is not None)
+    entries = ledger.entries(study)
+    if len(entries) == before:
+        print("\nThis script ran no backtests with backtesting.py, so there is nothing to judge.", file=sys.stderr)
+        return code or 1
+    report = report_mod.build(study, ledger)
+    print("\nfoolsgold logged %d backtests from this run.\n" % (len(entries) - before))
+    print(report_mod.render_text(report), end="")
+    return code or int(args.strict and report.verdict != report_mod.PASS)
+
+
+def cmd_check(args) -> int:
+    try:
+        with open(args.file, "r", encoding="utf-8-sig", errors="replace") as fh:
+            text = fh.read()
+        report, _ = check_table(text, "equity" if args.equity else "returns", args.per_year, os.path.basename(args.file))
+    except (OSError, BadFile) as e:
+        print("Cannot check %s: %s" % (args.file, e.strerror if isinstance(e, OSError) else e), file=sys.stderr)
+        return 2
+    print(json.dumps(report.to_dict(), indent=2) if args.json else report_mod.render_text(report),
+          end="\n" if args.json else "")
+    return int(args.strict and report.verdict != report_mod.PASS)
 
 
 def cmd_log(args) -> int:
@@ -111,6 +155,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = argparse.ArgumentParser(prog="foolsgold", description="The odometer for backtests.")
     p.add_argument("--version", action="version", version="foolsgold " + __version__)
     sub = p.add_subparsers(dest="command")
+
+    s = sub.add_parser("run", parents=[common], help="run a script and count every backtesting.py backtest in it")
+    s.add_argument("--strict", action="store_true", help="exit 1 unless the best result passes")
+    s.add_argument("script", help="your Python file")
+    s.add_argument("args", nargs=argparse.REMAINDER, help="anything to pass on to it")
+    s.set_defaults(func=cmd_run)
+
+    s = sub.add_parser("check", help="judge a CSV with one row per day and one column per strategy")
+    s.add_argument("file")
+    s.add_argument("--equity", action="store_true", help="the columns are prices or account values, not returns")
+    s.add_argument("--per-year", type=float, default=252, help="rows in a year (default 252 trading days)")
+    s.add_argument("--json", action="store_true", help="machine-readable output")
+    s.add_argument("--strict", action="store_true", help="exit 1 unless the best strategy passes")
+    s.set_defaults(func=cmd_check)
 
     s = sub.add_parser("report", parents=[common], help="is the best result better than luck?")
     s.add_argument("--json", action="store_true", help="machine-readable output")

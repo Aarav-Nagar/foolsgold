@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "foolsgold"
-version = "0.1.0"
+version = "0.2.0"
 description = "The odometer for backtests: count every trial, then find out if your best Sharpe beats luck."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -24,6 +24,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
+backtesting = ["backtesting>=0.6"]
 
 [project.urls]
 Homepage = "https://github.com/Aarav-Nagar/foolsgold"

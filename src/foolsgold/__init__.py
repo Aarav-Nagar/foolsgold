@@ -6,16 +6,19 @@ Log every backtest you run; find out whether your best one beats luck.
 
     fg.record(returns, study="momentum", params={"lookback": 20})
     print(fg.report("momentum"))
+
+With backtesting.py, fg.watch("momentum") logs every run for you.
 """
 from __future__ import annotations
 
 from typing import Optional
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .api import record, trial
 from .ledger import Ledger
 from .reporting import StudyReport, build as _build
+from .autolog import watch
 
 
 def report(study: str = "default", ledger: Optional[Ledger] = None) -> StudyReport:
@@ -23,4 +26,4 @@ def report(study: str = "default", ledger: Optional[Ledger] = None) -> StudyRepo
     return _build(study, ledger)
 
 
-__all__ = ["record", "trial", "report", "Ledger", "StudyReport", "__version__"]
+__all__ = ["record", "trial", "report", "watch", "Ledger", "StudyReport", "__version__"]
