@@ -1,0 +1,59 @@
+1
+00:00:00,000 --> 00:00:07,240
+192 trading strategies. All worthless: the market is random numbers.
+
+2
+00:00:07,280 --> 00:00:16,480
+One still looks brilliant: up 155%, and 98.4% on the usual test.
+
+3
+00:00:16,520 --> 00:00:25,680
+Real gold leaves a gold streak. Fool’s gold leaves a dark one.
+
+4
+00:00:25,720 --> 00:00:33,480
+Fool’s gold: it lost 26% on fresh years. The count gave it away.
+
+5
+00:00:33,520 --> 00:00:41,480
+Now one real strategy is hidden among the useless ones.
+
+6
+00:00:41,520 --> 00:00:47,800
+It lands far past the red line: what the best scores on average by luck.
+
+7
+00:00:47,840 --> 00:00:54,760
+Real gold: it kept earning on fresh years.
+
+8
+00:00:54,800 --> 00:01:02,600
+Before: a command line, and every try logged by hand.
+
+9
+00:01:02,640 --> 00:01:15,360
+New: “foolsgold run” counts every try in your own script.
+
+10
+00:01:15,400 --> 00:01:21,680
+The script never mentions foolsgold. Verdict: unproven.
+
+11
+00:01:21,720 --> 00:01:30,560
+New: check your own file. It stays in your browser.
+
+12
+00:01:30,600 --> 00:01:40,000
+Fixed: account values can no longer pass as daily returns.
+
+13
+00:01:40,040 --> 00:01:49,560
+300 random markets: judging alone was fooled 226 times. Counting, 0.
+
+14
+00:01:49,600 --> 00:01:57,680
+The cost: it passed only 171 of 300 real ones.
+
+15
+00:01:57,720 --> 00:02:02,840
+Fool’s Gold   •   Aarav Nagar   •   Built with Claude Code, synthetic voice

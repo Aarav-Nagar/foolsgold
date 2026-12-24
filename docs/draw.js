@@ -102,7 +102,7 @@ export function luckLine(c, l, value, alpha = 1) {
   if (!(value > 0)) return;
   const x = l.x(value), top = l.narrow ? 46 : 62; c.save(); c.globalAlpha = alpha;
   c.strokeStyle = RED; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x, top); c.lineTo(x, l.base); c.stroke();
-  const words = l.narrow ? ['Best to expect', 'from luck: ' + value.toFixed(2)] : ['Best to expect from', 'luck alone: ' + value.toFixed(2)], room = l.w - x - 8;
+  const words = l.narrow ? ['Best by luck,', 'on average: ' + value.toFixed(2)] : ['Best by luck alone,', 'on average: ' + value.toFixed(2)], room = l.w - x - 8;
   const side = room > (l.narrow ? 92 : 150) ? 'left' : 'right', at = side === 'left' ? x + 9 : x - 9, y = top + 12;
   words.forEach((t, i) => text(c, t, at, y + i * (l.narrow ? 16 : 19), { size: l.narrow ? 13 : 15, color: RED, align: side })); c.restore();
 }

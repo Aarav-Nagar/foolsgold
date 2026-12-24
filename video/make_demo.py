@@ -43,7 +43,8 @@ SCENES = [
      "Now one real strategy is hidden among the useless ones.", "hide"),
     ("It stands far beyond the red line, which is what the best of that many scores on average, by luck.",
      "It lands far past the red line: what the best scores on average by luck.", "gold"),
-    ("And it leaves gold.", "Real gold.", "goldrub"),
+    ("Rub it on the tile, and it leaves gold. It kept on earning through the five years it had never seen.",
+     "Real gold: it kept earning on fresh years.", "goldrub"),
     ("Last month, this was a command line tool, and you had to log every try by hand. Here is what changed.",
      "Before: a command line, and every try logged by hand.", "before"),
     ("Now you can start your own script with foolsgold run. This is a real run on Google's share price. The script tried eighty nine rules, and reported only the winner, up five hundred and ninety five percent.",
@@ -223,6 +224,7 @@ def capture(tmp, lengths):
             page.goto(url, timeout=90000)
             page.clock.pause_at(page.evaluate('Date.now() + 1500'))
             page.wait_for_selector('#actions button')
+            page.add_style_tag(content='.grip{outline:0!important}')
             for i, ((_, _, key), n) in enumerate(zip(SCENES, lengths)):
                 print(f'[{i+1}/{len(SCENES)}] {key} {n/FPS:.2f}s', flush=True)
                 remaining = n
