@@ -3,6 +3,10 @@
 **The odometer for backtests.** It counts every strategy you try, then tells you
 whether your best result beats what luck alone would have produced.
 
+**[Try it in your browser](https://aarav-nagar.github.io/foolsgold/)**: search
+192 worthless strategies, watch one look brilliant, then test it. You can check a
+CSV of your own strategies there too. Nothing is uploaded.
+
 [![CI](https://github.com/Aarav-Nagar/foolsgold/actions/workflows/ci.yml/badge.svg)](https://github.com/Aarav-Nagar/foolsgold/actions/workflows/ci.yml)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
@@ -55,6 +59,46 @@ Series without importing either.
 
 ## Use
 
+### With backtesting.py: change nothing
+
+```
+foolsgold run my_backtest.py
+```
+
+Your script runs as usual. foolsgold logs every backtest in it, including each
+try inside `optimize()`, then judges the best one.
+[examples/google_sma.py](examples/google_sma.py) is an ordinary script that never
+mentions foolsgold. It searches Google's share price from 2004 to 2013:
+
+```
+$ foolsgold run examples/google_sma.py
+Best of the search: SmaCross(fast=10,slow=35)
+Return 595%, Sharpe ratio 0.68
+
+foolsgold logged 90 backtests from this run.
+
+  Naive confidence (PSR)    99.7%    ignores the search
+  Deflated Sharpe (DSR)     86.3%    counts the search
+  Verdict: UNPROVEN - beats the luck threshold, but not at 95% confidence.
+```
+
+(Shortened. The 90 are 89 different rules and one repeat of the winner, which is
+not counted twice. The full report shows foolsgold's own Sharpe ratio, 0.92: it uses the
+average daily return, and backtesting.py uses the compounded one.)
+
+In a notebook, call `fg.watch("momentum")` once before you start.
+
+### With a spreadsheet
+
+```
+foolsgold check strategies.csv
+```
+
+The file needs one row per day and one column per strategy. A date column is
+skipped. Add `--equity` if the columns are account values instead of returns.
+
+### With anything else
+
 Decorate the function that runs one backtest:
 
 ```python
@@ -87,6 +131,8 @@ Then, from the shell:
 
 | Command | What it does |
 |---|---|
+| `foolsgold run script.py` | Runs a backtesting.py script, logs every try, judges the best. Options for foolsgold go before the file name. |
+| `foolsgold check file.csv` | Judges a file with one column per strategy. |
 | `foolsgold report` | The verdict for each study. `--json` for machines, `--md` for a receipt to paste beside your result. |
 | `foolsgold report --strict` | Exits 1 unless every study passes. Use it in CI. |
 | `foolsgold log` | Lists recorded trials. |
@@ -104,6 +150,7 @@ Then, from the shell:
 | Deflated Sharpe (DSR) | The same probability measured against the luck threshold. 95% or more is a `PASS`. |
 | Haircut Sharpe | What the Sharpe is worth after a Bonferroni correction for the number of trials. |
 | Track record needed | How much data this Sharpe would need to clear the bar. |
+| Overfitting (PBO) | Split the history in half 252 ways and pick a winner on one half each time. This is how often that winner lands in the bottom half of the field on the other half. |
 
 The formulas, their sources and the reasoning are in
 [docs/how-it-works.md](docs/how-it-works.md).
@@ -151,21 +198,22 @@ little more evidence to pass. Run it yourself; it takes a few minutes.
 - **It tests for luck, not for bugs.** A backtest that peeks at future data
   can produce a Sharpe so high it passes every test here. Check for lookahead
   bias separately.
-- **It assumes returns are roughly independent over time.** Strongly
-  autocorrelated returns (illiquid assets, smoothed marks) overstate the
-  Sharpe ratio, and this version does not adjust for that.
+- **Smoothed returns are only partly handled.** Returns that repeat (illiquid
+  assets, stale prices) make a record look longer than it is. The number of
+  observations is cut to allow for that, but the Sharpe ratio itself is not
+  changed.
+- **It misses some real strategies.** With a true Sharpe ratio of 2 hidden among
+  192 useless ones and five years of data, 172 of 300 passed.
 - **The independent-trial estimate is conservative** and only compares trials
   with the same number of observations.
 - Nothing here is investment advice.
 
 ## Roadmap
 
-- Automatic logging for backtesting.py, vectorbt and backtrader, with no
-  decorator needed
+- Automatic logging for vectorbt and backtrader, as there now is for
+  backtesting.py
 - An MCP server and agent hook so an AI agent's runs are logged whether or not
   it cooperates
-- Probability of Backtest Overfitting (CSCV) and autocorrelation-adjusted
-  Sharpe
 - A notebook cell magic
 - PyPI release
 
