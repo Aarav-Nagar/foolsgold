@@ -1,4 +1,5 @@
 """Automatic logging and the CSV check. A small stand-in plays backtesting.py, so the tests need no other packages."""
+import subprocess
 import sys
 import types
 
@@ -101,30 +102,36 @@ def test_run_explains_what_went_wrong(library, tmp_path, capsys, monkeypatch):
     assert "not installed" in capsys.readouterr().err
 
 
+REAL = """from backtesting import Backtest, Strategy
+from backtesting.test import GOOG
+
+class Hold(Strategy):
+    size = 0.5
+    def init(self):
+        pass
+    def next(self):
+        if not self.position:
+            self.buy(size=self.size)
+
+if __name__ == "__main__":
+    Backtest(GOOG.iloc[:300], Hold, cash=100000, finalize_trades=True).optimize(size=[0.25, 0.5, 0.75])
+"""
+
+
+@pytest.mark.filterwarnings("ignore")
 def test_the_real_library_if_it_is_here(tmp_path):
+    # A script in its own process: on Linux, optimize() hands its tries to forked workers.
     pytest.importorskip("backtesting")
-    from backtesting import Backtest, Strategy
-    from backtesting.test import GOOG
-
-    class Hold(Strategy):
-        size = 0.5
-
-        def init(self):
-            pass
-
-        def next(self):
-            if not self.position:
-                self.buy(size=self.size)
-
-    original, ledger = Backtest.run, Ledger(tmp_path)
-    try:
-        fg.watch("hold", ledger)
-        Backtest(GOOG.iloc[:300], Hold, cash=100000).optimize(size=[0.25, 0.5, 0.75])
-    finally:
-        Backtest.run = original
+    script = tmp_path / "hold.py"
+    script.write_text(REAL)
+    done = subprocess.run([sys.executable, "-W", "ignore", "-m", "foolsgold", "run", "--dir", str(tmp_path / "log"),
+                           str(script)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    ledger = Ledger(tmp_path / "log")
     entries = ledger.entries("hold")
     assert {e["params"]["size"] for e in entries} == {0.25, 0.5, 0.75}
     assert all(e["ppy"] == 252 and e["n"] == 299 for e in entries)
+    assert ledger.verify()[0]
 
 
 # ---- files ----------------------------------------------------------------

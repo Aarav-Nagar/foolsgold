@@ -10,6 +10,7 @@ markets worked out ahead of time, so the page is ready before Python has loaded.
 from __future__ import annotations
 
 import json
+import math
 import random
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -66,14 +67,30 @@ def sample_csv() -> dict:
     return {"data/sample.csv": ("\n".join(lines) + "\n").encode("utf-8")}
 
 
+def _same(a, b) -> bool:
+    """Equal, apart from the last digits of a decimal, which differ between operating systems."""
+    if isinstance(a, float) and isinstance(b, float):
+        return math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-3)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(_same, a, b))
+    return a == b
+
+
+def _current(name: str, data: bytes) -> bool:
+    if not (DOCS / name).exists():
+        return False
+    saved = (DOCS / name).read_bytes().replace(b"\r\n", b"\n")   # Git may check text out with Windows line endings
+    return saved == data or (name.endswith(".json") and _same(json.loads(saved), json.loads(data)))
+
+
 def main() -> int:
     files = {**python_files(), **sample_csv()}
     if "--code" not in sys.argv:                         # the markets take about 40 seconds
         files.update(markets())
     if "--check" in sys.argv:
-        # Git may check text files out with Windows line endings.
-        stale = [n for n, data in files.items()
-                 if not (DOCS / n).exists() or (DOCS / n).read_bytes().replace(b"\r\n", b"\n") != data]
+        stale = [n for n, data in files.items() if not _current(n, data)]
         print("out of date: " + ", ".join(stale) if stale else "docs/ is up to date")
         return 1 if stale else 0
     for name, data in files.items():
